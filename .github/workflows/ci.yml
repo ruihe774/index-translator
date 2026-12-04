@@ -31,6 +31,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
 
       - name: Install the development tools
         run: bun install --frozen-lockfile
@@ -136,6 +137,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
 
       - name: Install the development tools
         run: bun install --frozen-lockfile
@@ -259,6 +261,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
 
       - name: Cache Bun
         id: bun
@@ -313,6 +316,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
 
       - name: Install the build tools
         run: |
@@ -443,6 +447,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
 
       - name: Install the development tools
         run: bun install --frozen-lockfile
@@ -469,6 +474,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
 
       # Git, CMake and Ninja are on the runner image.
       - name: Install the Vulkan SDK
@@ -595,6 +601,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
 
       - name: Cache Bun
         id: bun
@@ -647,6 +654,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
+          no-cache: true
 
       - name: Install the Vulkan SDK
         shell: pwsh
