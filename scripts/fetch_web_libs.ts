@@ -129,16 +129,16 @@ export interface FileLibrary {
   files: PinnedFile[];
 }
 
-const UNDOC_COMMIT = "962b5171ebbdba5f62b70b0997acdde1c70bd56d";
+const UNDOC_COMMIT = "fd858f6fa6e1717059085740b73abda4ef4c1734";
 const UNDOC_RAW = `https://raw.githubusercontent.com/ruihe774/index-translator/${UNDOC_COMMIT}`;
-const PDF_INSPECTOR_COMMIT = "54f43e19370da8cfa7795a79dc7b0edd9848bf7d";
+const PDF_INSPECTOR_COMMIT = "6e321ee3f2a84bcd9ee8c77ae8aa772747483681";
 const PDF_INSPECTOR_RAW = `https://raw.githubusercontent.com/ruihe774/index-translator/${PDF_INSPECTOR_COMMIT}`;
 
 /** Libraries kept as files on branches of this project's repository, each pinned by commit. */
 export const FILE_LIBRARIES: FileLibrary[] = [
   /**
    * pdf-inspector-wasm (the `pdf-inspector` branch: wasm-pack's output for ruihe774/pdf-inspector's
-   * `perf/wasm-opt-level-2`, upstream 1.25.2 plus `PdfDocument`, which parses a file once): a PDF
+   * `perf/wasm-opt-level-2`, upstream 1.27.2 plus `PdfDocument`, which parses a file once): a PDF
    * page's text as Markdown. Back to the npm package once upstream has both changes.
    */
   {
@@ -153,7 +153,7 @@ export const FILE_LIBRARIES: FileLibrary[] = [
       {
         to: "pdf_inspector_wasm_bg.wasm",
         url: `${PDF_INSPECTOR_RAW}/pdf_inspector_wasm_bg.wasm`,
-        sha256: "da7fec9e57f64d9ce5af76411f1d519c97eda9d791166d8aa2e229197362de35",
+        sha256: "f6b8473530f5136857a8d4b49951fecf7dc256348778cf0f453dddb4127e7341",
       },
       {
         to: "LICENSE",
@@ -178,7 +178,7 @@ export const FILE_LIBRARIES: FileLibrary[] = [
       {
         to: "undoc_wasm_bg.wasm",
         url: `${UNDOC_RAW}/undoc_wasm_bg.wasm`,
-        sha256: "43b8e8346f31610f9b734e849d8f55ba2089699fcb8baceb9399b2711aed3398",
+        sha256: "6f0b8cc0e5510da8d2dcedfaf6863cab747877230ad89c20132debcdfae9e6e9",
       },
       {
         to: "LICENSE",
