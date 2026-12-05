@@ -23,7 +23,7 @@ env:
 jobs:
   test:
     name: Checks and tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -59,7 +59,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: vendor/zig
-          key: zig-ubuntu-24.04-x64-${{ hashFiles('scripts/fetch_zig.ts') }}
+          key: zig-ubuntu-26.04-x86_64-${{ hashFiles('scripts/fetch_zig.ts') }}
 
       - name: Fetch Zig
         if: ${{ steps.zig.outputs.cache-hit != 'true' }}
@@ -71,7 +71,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: vendor/opus
-          key: opus-zig-ubuntu-24.04-x64-${{ hashFiles('scripts/zigbuild_libopus.ts', 'scripts/zigbuild_tools.ts', 'scripts/fetch_zig.ts', 'scripts/zig/**') }}
+          key: opus-zig-ubuntu-26.04-x86_64-${{ hashFiles('scripts/zigbuild_libopus.ts', 'scripts/zigbuild_tools.ts', 'scripts/fetch_zig.ts', 'scripts/zig/**') }}
 
       - name: Build libopus
         if: ${{ steps.opus.outputs.cache-hit != 'true' }}
@@ -86,7 +86,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: vendor/soxr
-          key: soxr-zig-ubuntu-24.04-x64-${{ hashFiles('scripts/zigbuild_soxr.ts', 'scripts/zigbuild_tools.ts', 'scripts/fetch_zig.ts', 'scripts/zig/**') }}
+          key: soxr-zig-ubuntu-26.04-x86_64-${{ hashFiles('scripts/zigbuild_soxr.ts', 'scripts/zigbuild_tools.ts', 'scripts/fetch_zig.ts', 'scripts/zig/**') }}
 
       - name: Build libsoxr
         if: ${{ steps.soxr.outputs.cache-hit != 'true' }}
@@ -118,12 +118,12 @@ jobs:
       matrix:
         include:
           - browser: chromium
-            runner: ubuntu-24.04
-            arch: x64
+            runner: ubuntu-26.04
+            arch: x86_64
             script: e2e:coverage
           - browser: firefox
-            runner: ubuntu-24.04
-            arch: x64
+            runner: ubuntu-26.04
+            arch: x86_64
             script: e2e:firefox
           - browser: webkit
             runner: macos-15
