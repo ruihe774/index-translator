@@ -31,10 +31,10 @@ import {
   ZIG_TOOLS_HINT,
 } from "./zigbuild_tools";
 
-/** Release v0.9.6 (C API 0.4: its `audiocpp_result_custom_schema` reads CED's scores). Written to VERSION and the build log. */
-const TAG = "v0.9.6";
+/** Release v0.9.7 (C API 0.4: its `audiocpp_result_custom_schema` reads CED's scores). Written to VERSION and the build log. */
+const TAG = "v0.9.7";
 /** The commit of the tag. It is fetched by this id, so the source is what was reviewed even if the tag moves. */
-const COMMIT = "04a37f2e80ff2dbcdd84cc67848a970bd02a73e0";
+const COMMIT = "b913f2e4cfc731eb97712af5545d80f3dbd68cad";
 const REPO = "https://github.com/0xShug0/audio.cpp.git";
 /**
  * Our changes to audio.cpp, applied in this order to the checkout before it is built (upstream has none of them):

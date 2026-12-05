@@ -29,9 +29,9 @@ import {
   ZIG_TOOLS_HINT,
 } from "./zigbuild_tools";
 
-const TAG = "v1.0.0";
+const TAG = "v1.1.1";
 /** The commit of the tag. It is fetched by this id, so the source is what was reviewed even if the tag moves. */
-const COMMIT = "b1b770d90d94cad9e9ea5b993bdbc383a522fb28";
+const COMMIT = "1579b02545274244eb159d204218d8dfab37baf0";
 const REPO = "https://github.com/ggml-org/llama.cpp.git";
 /** What the library exports: the calls the bindings make. ggml and the C++ runtime stay inside. */
 const EXPORTS = ["llama_*", "mtmd_*", "shim_*"];
