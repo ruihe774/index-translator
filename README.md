@@ -5,15 +5,15 @@ The WebAssembly build of [undoc](https://github.com/iyulab/undoc), the `undoc-wa
 browser to read a Word document's text as Markdown (`scripts/fetch_web_libs.ts` on `main` fetches
 these files by commit and checksum).
 
-Built from [iyulab/undoc@69faa12](https://github.com/iyulab/undoc/commit/69faa12f5f9e6edad250413ff005c6e302fce03c)
-(upstream's tag v0.28.0, `undoc-wasm` 0.28.0, wasm-bindgen 0.2.130 as its `Cargo.lock` pins):
+Built from [iyulab/undoc@9f4e141](https://github.com/iyulab/undoc/commit/9f4e141d5a72ad288f1bbc3d5051766e8efee5b2)
+(upstream's tag v0.30.0, `undoc-wasm` 0.30.0, wasm-bindgen 0.2.130 as its `Cargo.lock` pins):
 
 ```sh
 CARGO_PROFILE_RELEASE_OPT_LEVEL=2 \
   wasm-pack build undoc-wasm --release --target web -- --no-default-features --features docx
 ```
 
-with wasm-pack 0.15.0 (its wasm-bindgen; wasm-opt 133, the installed binary, which wasm-pack prefers to its own) and rustc 1.99.1. `opt-level=2` instead of the
+with wasm-pack 0.15.0 (its wasm-bindgen; wasm-opt 134, the installed binary, which wasm-pack prefers to its own) and rustc 1.99.1. `opt-level=2` instead of the
 workspace's 3 (5% smaller, same speed), and no `simd128`: measured on a 1.4 MB document, the SIMD build
 was 3–5% slower. rustc's default wasm32 features (sign-ext, nontrapping-fptoint, multivalue,
 reference-types, bulk-memory, mutable-globals) are WebAssembly 2.0 without SIMD, which the runtime must
