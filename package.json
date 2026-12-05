@@ -5,7 +5,7 @@
     "Firecrawl Team"
   ],
   "description": "Browser WebAssembly bindings for pdf-inspector",
-  "version": "1.25.2",
+  "version": "1.27.2",
   "license": "MIT",
   "repository": {
     "type": "git",

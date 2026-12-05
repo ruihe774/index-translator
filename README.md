@@ -4,8 +4,8 @@ The WebAssembly build of [pdf-inspector](https://github.com/firecrawl/pdf-inspec
 `wasm-pack` generated it. index-translator uses it in the browser to read a PDF page's text as Markdown
 (`scripts/fetch_web_libs.ts` on `main` fetches these files by commit and checksum).
 
-Built from [ruihe774/pdf-inspector@6402ae1](https://github.com/ruihe774/pdf-inspector/commit/6402ae13641fa07a25336568aec948796c6b5bc5)
-(branch `perf/wasm-opt-level-2`, on upstream 1.25.2 plus two changes not yet upstream):
+Built from [ruihe774/pdf-inspector@f1440c1](https://github.com/ruihe774/pdf-inspector/commit/f1440c104617e4779cb269dd5b77a9783d085800)
+(branch `perf/wasm-opt-level-2`, on upstream 1.27.2 plus two changes not yet upstream):
 
 - `PdfDocument`: opens a PDF once and processes pages from the parsed document (`new PdfDocument(bytes)`,
   `pageCount`, `processPages({ pages })`, `free()`), where `processPdf` parses the file again on every call;
@@ -15,7 +15,7 @@ Built from [ruihe774/pdf-inspector@6402ae1](https://github.com/ruihe774/pdf-insp
 wasm-pack build wasm --target web --scope firecrawl --release
 ```
 
-with wasm-pack 0.15.0 (its wasm-bindgen; wasm-opt 133, the installed binary, which wasm-pack prefers to its own) and rustc 1.98.0 (the repository's pin). Nothing here
+with wasm-pack 0.15.0 (its wasm-bindgen; wasm-opt 134, the installed binary, which wasm-pack prefers to its own) and rustc 1.98.0 (the repository's pin). Nothing here
 is edited by hand except this README; `LICENSE` is pdf-inspector's. `--target web`: an ES module that is
 used without a bundler and whose `default` export instantiates the binary. `simd128` is not enabled: it made
 no measurable difference.
