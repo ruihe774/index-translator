@@ -379,6 +379,9 @@
       display: none;
     }
 
+    /* The bar is gone, so is the room kept for it (the body's padding, the scroll padding). */
+    --bar-height: 0px;
+
     /* No column and no side padding: the page margin is the browser's (`@page`), the text fills what it leaves. */
     --output-pad: 0px;
 
