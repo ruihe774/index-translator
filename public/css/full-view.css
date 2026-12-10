@@ -378,5 +378,14 @@
     .pane-bar {
       display: none;
     }
+
+    /* No column and no side padding: the page margin is the browser's (`@page`), the text fills what it leaves. */
+    --output-pad: 0px;
+
+    .output-area,
+    .output-area:has(> .output.subtitles),
+    .workspace {
+      max-inline-size: none;
+    }
   }
 }
