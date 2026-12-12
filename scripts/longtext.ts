@@ -30,7 +30,8 @@ export async function translateStream(baseUrl: string, body: Record<string, unkn
   let done: DoneEvent | undefined;
   let buffer = "";
   const decoder = new TextDecoder();
-  for await (const chunk of res.body!) {
+  const stream = res.body as AsyncIterable<Uint8Array>;
+  for await (const chunk of stream) {
     buffer += decoder.decode(chunk, { stream: true });
     for (let end = buffer.indexOf("\n\n"); end >= 0; end = buffer.indexOf("\n\n")) {
       const frame = buffer.slice(0, end);

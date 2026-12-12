@@ -126,7 +126,7 @@ function structWithString(text: string, size: number): Uint8Array {
 }
 
 /** Runs `fn` with a new request, which is freed afterwards. */
-function withRequest<T>(lib: Lib, fn: (request: NonNullable<ReturnType<Lib["audiocpp_request_create"]>>) => T): T {
+function withRequest<T>(lib: Lib, fn: (request: bigint | Pointer) => T): T {
   const request = lib.audiocpp_request_create();
   if (!request) {
     throw new Error("audio.cpp could not create a request (out of memory?)");

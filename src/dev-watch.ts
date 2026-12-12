@@ -2,12 +2,8 @@
 // server's import graph, so `bun --watch` would not restart for them. Importing them as text puts them
 // in the graph without running them. Loaded by src/server.ts when DEV_RELOAD=1.
 
-// TypeScript types these as modules; at runtime Bun hands back the file's text.
-// @ts-expect-error
 import ffi from "./llama-ffi.ts" with { type: "text" };
-// @ts-expect-error
 import shim from "./llama-shim.c" with { type: "text" };
-// @ts-expect-error
 import worker from "./llama-worker.ts" with { type: "text" };
 
-export const watched: number[] = [(worker as string).length, (ffi as string).length, (shim as string).length];
+export const watched: number[] = [worker.length, ffi.length, shim.length];

@@ -736,7 +736,7 @@ describe("resumable streams", () => {
     try {
       const res = await start();
       const id = res.headers.get("x-translation-id")!;
-      const reader = res.body!.getReader();
+      const reader = (res.body as ReadableStream<Uint8Array>).getReader();
       await reader.read();
       const gone = await fetch(`${base}/api/v1/translations/${id}`, { method: "DELETE" });
       expect(gone.status).toBe(204);

@@ -63,7 +63,7 @@ if (!keep) {
 }
 await checkout(REPO, COMMIT, source);
 // A tree kept by --keep has the patches already: taking the last one out again would then work.
-const reverse = await $`git apply --reverse --check --ignore-whitespace ${PATCHES.at(-1)!}`
+const reverse = await $`git apply --reverse --check --ignore-whitespace ${PATCHES.at(-1)}`
   .cwd(source)
   .quiet()
   .nothrow();

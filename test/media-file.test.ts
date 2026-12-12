@@ -194,10 +194,7 @@ describe("probeMedia", () => {
 
   test("files that cannot be transcribed at all", async () => {
     const videoOnly = new Blob([
-      concat([
-        ebmlHeader(),
-        element(ID.Segment, element(ID.Tracks, track({ number: 1, type: 1, codec: "V_VP8" }))),
-      ]) as Uint8Array<ArrayBuffer>,
+      concat([ebmlHeader(), element(ID.Segment, element(ID.Tracks, track({ number: 1, type: 1, codec: "V_VP8" })))]),
     ]);
     await expect(probeMedia(videoOnly, LIMITS)).rejects.toThrow(new MediaError("It has no audio track."));
     await expect(probeMedia(new Blob(["just some text"]), LIMITS)).rejects.toThrow(
@@ -289,7 +286,7 @@ describe("prepareRecording", () => {
               simpleBlock(1, 500, [block]),
             ),
           ),
-        ]) as Uint8Array<ArrayBuffer>,
+        ]),
       ]);
     const near = file(0);
     const r = await prepareRecording(near, await probeMedia(near, LIMITS), 1, LIMITS);
@@ -336,7 +333,7 @@ describe("prepareRecording", () => {
             picture(83, true),
           ),
         ),
-      ]) as Uint8Array<ArrayBuffer>,
+      ]),
     ]);
     const r = await prepareRecording(file, await probeMedia(file, LIMITS), 1, LIMITS);
     // The recording starts at 30 s (see `offset`); the keyframes are the file's times all the same.
@@ -405,7 +402,7 @@ describe("prepareRecording", () => {
         ),
       ),
     ]);
-    const blob = new Blob([file as Uint8Array<ArrayBuffer>]);
+    const blob = new Blob([file]);
     const r = await prepareRecording(blob, await probeMedia(blob, LIMITS), 1, LIMITS);
     const ogg = demuxOggOpus(await bytes(r));
     expect(ogg.packets.map((p) => (p.length === 3 ? "silence" : "audio"))).toStrictEqual([

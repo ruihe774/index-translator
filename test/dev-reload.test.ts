@@ -45,7 +45,7 @@ describe("with DEV_RELOAD", () => {
     app = await startApp(config({ publicDir: dir, devReload: true }), launcher);
     const res = await fetch(`${app.server.url.href}__dev/reload`);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
-    const reader = res.body!.getReader();
+    const reader = (res.body as ReadableStream<Uint8Array>).getReader();
     const decoder = new TextDecoder();
     let seen = decoder.decode((await reader.read()).value);
     expect(seen).toContain("event: hello");

@@ -177,7 +177,7 @@ async function warm(origin: string, model: string): Promise<void> {
 
 /** Yields the events of an SSE response one at a time, so a test can act between them. */
 async function* sseEvents(res: Response): AsyncGenerator<SseEvent> {
-  const reader = res.body!.getReader();
+  const reader = (res.body as ReadableStream<Uint8Array>).getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   try {
