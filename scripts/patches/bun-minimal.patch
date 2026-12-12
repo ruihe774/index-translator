@@ -1,23 +1,40 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 0d3fe4b13c0..2ced9407eab 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -681,7 +681,12 @@ name = "bun_executable"
+ version = "0.0.0"
+ dependencies = [
+  "bun_aot",
++ "bun_aot_interface",
++ "bun_ast",
++ "bun_options_types",
+  "bun_runtime",
++ "bun_sema",
++ "bun_trim",
+ ]
+ 
+ [[package]]
 diff --git a/scripts/build.ts b/scripts/build.ts
-index 719afd7862a..1fb19017475 100644
+index 073c5f60c52..0b122cc8c41 100644
 --- a/scripts/build.ts
 +++ b/scripts/build.ts
-@@ -454,6 +454,7 @@ const configFlags: { [K in keyof Required<PartialConfig>]: ConfigFlagKind<NonNul
-   socketFaultInjection: "boolean",
-   codeGenerationFromStrings: "boolean",
+@@ -470,6 +470,7 @@ const configFlags: { [K in keyof Required<PartialConfig>]: ConfigFlagKind<NonNul
    webAssembly: "boolean",
+   shadowRealm: "boolean",
+   ffi: "boolean",
 +  tooling: "boolean",
    unifiedSources: "boolean",
    archiveDeps: "boolean",
    timeTrace: "boolean",
 diff --git a/scripts/build/config.ts b/scripts/build/config.ts
-index e32ce3113ab..1a9c2652af1 100644
+index 6ae23fde291..fc024671e12 100644
 --- a/scripts/build/config.ts
 +++ b/scripts/build/config.ts
-@@ -160,6 +160,12 @@ export interface Config {
-    * false whatever `BUN_JSC_useWasm` says.
+@@ -251,6 +251,12 @@ export interface Config {
+    * the binary; a prebuilt one keeps it.
     */
-   webAssembly: boolean;
+   ffi: boolean;
 +  /**
 +   * Default true. Off builds a Bun without `bun check`, `bun lint` and `bun fmt` (and `--check` of `bun run`, `bun
 +   * test` and `bun build`): bun_runtime's `tooling` cargo feature, which links the type checker, the linter and the
@@ -27,35 +44,47 @@ index e32ce3113ab..1a9c2652af1 100644
    /** Bundle small .cpp files into unified TUs (WebKit-style). See unified.ts. */
    unifiedSources: boolean;
    /**
-@@ -378,6 +384,7 @@ export interface PartialConfig {
-   socketFaultInjection?: boolean;
-   codeGenerationFromStrings?: boolean;
+@@ -489,6 +495,7 @@ export interface PartialConfig {
    webAssembly?: boolean;
+   shadowRealm?: boolean;
+   ffi?: boolean;
 +  tooling?: boolean;
    unifiedSources?: boolean;
    archiveDeps?: boolean;
    timeTrace?: boolean;
-@@ -1329,6 +1336,7 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
-     socketFaultInjection,
-     codeGenerationFromStrings: partial.codeGenerationFromStrings ?? true,
+@@ -1549,6 +1556,7 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
      webAssembly: partial.webAssembly ?? true,
+     shadowRealm: partial.shadowRealm ?? true,
+     ffi: partial.ffi ?? true,
 +    tooling: partial.tooling ?? true,
      unifiedSources: partial.unifiedSources ?? true,
      archiveDeps: partial.archiveDeps ?? false,
      timeTrace: partial.timeTrace ?? false,
-@@ -1704,6 +1712,7 @@ export function formatConfig(cfg: Config, exe: string): string {
-   }
-   if (!cfg.codeGenerationFromStrings) features.push("code-generation-from-strings:off");
+@@ -1943,6 +1951,7 @@ export function formatConfig(cfg: Config, exe: string): string {
    if (!cfg.webAssembly) features.push("webassembly:off");
+   if (!cfg.shadowRealm) features.push("shadow-realm:off");
+   if (!cfg.ffi) features.push("ffi:off");
 +  if (!cfg.tooling) features.push("tooling:off");
    if (!cfg.canary) features.push("canary:off");
    // Non-default modes — show so you notice when a build is unusual.
    if (cfg.webkit !== "prebuilt") features.push(`webkit:${cfg.webkit}`);
 diff --git a/scripts/build/flags.ts b/scripts/build/flags.ts
-index 5b322de84f5..900f9aebcca 100644
+index f739ccc0cc3..50c7953fac3 100644
 --- a/scripts/build/flags.ts
 +++ b/scripts/build/flags.ts
-@@ -1293,7 +1293,8 @@ export const linkerFlags: Flag[] = [
+@@ -933,6 +933,11 @@ export const defines: Flag[] = [
+     when: c => !c.ffi,
+     desc: "bun:ffi calls no native function",
+   },
++  {
++    flag: "BUN_NO_AOT_COMPILER=1",
++    when: c => !c.tooling,
++    desc: "No ahead-of-time compiler (bun_aot is left out with the type checker): Bun__AOT__hasCompiler() is false",
++  },
+   {
+     // slash(): path becomes a C string literal — `\U` would be a unicode escape.
+     flag: c => `BUN_DYNAMIC_JS_LOAD_PATH=\\"${slash(join(c.buildDir, "js"))}\\"`,
+@@ -1407,7 +1412,8 @@ export const linkerFlags: Flag[] = [
        "_dl_find_object",
        "posix_spawn_file_actions_addchdir_np",
      ].map(s => `-Wl,--wrap=${s}`),
@@ -66,7 +95,7 @@ index 5b322de84f5..900f9aebcca 100644
    },
    {
 diff --git a/scripts/build/profiles.ts b/scripts/build/profiles.ts
-index 75af0a71c56..d0572d32d17 100644
+index 3b3cb726499..452b59576d3 100644
 --- a/scripts/build/profiles.ts
 +++ b/scripts/build/profiles.ts
 @@ -136,6 +136,17 @@ export const profiles = {
@@ -88,10 +117,10 @@ index 75af0a71c56..d0572d32d17 100644
    "release-local": {
      buildType: "Release",
 diff --git a/scripts/build/rust.ts b/scripts/build/rust.ts
-index a18d3bae54f..296ba35fd71 100644
+index 6c64bc21a53..1a30812c64f 100644
 --- a/scripts/build/rust.ts
 +++ b/scripts/build/rust.ts
-@@ -282,6 +282,8 @@ export function cargoBuildInvocation(cfg: Config): CargoInvocation {
+@@ -313,6 +313,8 @@ export function cargoBuildInvocation(cfg: Config): CargoInvocation {
      profile,
      "--locked",
    ];
@@ -100,11 +129,175 @@ index a18d3bae54f..296ba35fd71 100644
    // std is compiled from source (cargoBuildStdArg) in every build: the link is bun's own and takes each crate's rlib
    // as the output of an edge (rust/units.ts linkedRlibs), so std's crates have to be units of the graph like the
    // rest; the toolchain's prebuilt std is not. It also gives:
+diff --git a/src/executable/Cargo.toml b/src/executable/Cargo.toml
+index 057a1319a64..e039132c2f5 100644
+--- a/src/executable/Cargo.toml
++++ b/src/executable/Cargo.toml
+@@ -10,8 +10,20 @@ bench = false
+ doctest = false
+ 
+ [dependencies]
+-bun_aot = { workspace = true, features = ["linked_names", "linked_archive"] }
+-bun_runtime = { path = "../runtime" }
++# `tooling`: the type checker, linter and formatter, and what is built on the type checker: the ahead-of-time compiler
++# (bun_aot, which links bun_sema and registers itself with bun_aot_interface; bun_runtime asks `engine::has_compiler()`).
++bun_aot = { workspace = true, features = ["linked_names", "linked_archive"], optional = true }
++bun_runtime = { path = "../runtime", default-features = false }
++# The functions of a build without bun_aot (no_engine.rs).
++bun_aot_interface.workspace = true
++bun_ast.workspace = true
++bun_options_types.workspace = true
++bun_sema.workspace = true
++bun_trim.workspace = true
++
++[features]
++default = ["tooling"]
++tooling = ["dep:bun_aot", "bun_runtime/tooling"]
+ 
+ [lints]
+ workspace = true
+diff --git a/src/executable/lib.rs b/src/executable/lib.rs
+index 83edf0eb14a..dd05f2b9f15 100644
+--- a/src/executable/lib.rs
++++ b/src/executable/lib.rs
+@@ -1,2 +1,5 @@
++#[cfg(feature = "tooling")]
+ use bun_aot as _;
+ use bun_runtime as _;
++#[cfg(not(feature = "tooling"))]
++mod no_engine;
+diff --git a/src/executable/no_engine.rs b/src/executable/no_engine.rs
+new file mode 100644
+index 00000000000..5d7339ba5a4
+--- /dev/null
++++ b/src/executable/no_engine.rs
+@@ -0,0 +1,107 @@
++//! The ahead-of-time compiler's functions in a build without it (`bun_aot`, which the `tooling` feature links). What
++//! `bun_aot_interface` declares with `declare_linked!` has to be defined once, so these are the definitions of an
++//! engine that isn't there: `engine::has_compiler()` is false, so nothing that compiles asks for it, and what a test run
++//! asks of a compiled program gets an empty answer.
++
++use bun_aot_interface as interface;
++use bun_aot_interface::Opaque;
++use bun_ast::Log;
++use bun_options_types::aot_options::{AotOptions, ExplainSet};
++use bun_sema::atom::Interner;
++use bun_sema::check::aot::NamedValues;
++use bun_sema::hir_from_data::DataValue;
++use bun_sema::program::Files;
++use bun_sema::session::Arena;
++use bun_trim::UsedFeatures;
++
++use interface::diagnostic_codes::Code;
++use interface::engine::{EngineModuleId, EngineResult, RejectedOptionWord};
++use interface::report::{ReportEntry, ReportInput, ReportMessage, SourceChanged, SourceTexts};
++use interface::statistics::{StatisticId, Statistics};
++use interface::{BuildFailed, Compilation, Options, SourceProvider};
++
++const NO_ENGINE: &str = "this build of Bun has no ahead-of-time compiler";
++
++interface::define_linked_functions! {
++    fn bun_aot_compile(_options: &Options<'_>, _provider: &dyn SourceProvider, _log: &mut Log) -> Result<Compilation, BuildFailed> {
++        unreachable!("{NO_ENGINE}")
++    }
++
++    fn bun_aot_log_diagnostic(_log: &Log, _code: Code, _arguments: &[&[u8]]) {}
++
++    fn bun_aot_parse_json<'s>(_text: &[u8], _arena: &'s Arena, _atoms: &Interner<'s>) -> Option<&'s DataValue<'s>> {
++        None
++    }
++
++    fn bun_aot_check_option_word(_earlier_words: &[Box<[u8]>], _word: &[u8]) -> Result<(), RejectedOptionWord> {
++        Ok(())
++    }
++
++    fn bun_aot_used_features(_result: &EngineResult) -> UsedFeatures {
++        unreachable!("{NO_ENGINE}")
++    }
++
++    fn bun_aot_image(_result: &EngineResult) -> Option<&[u8]> {
++        None
++    }
++
++    fn bun_aot_image_mut_and_symbols(_result: &mut EngineResult) -> (Option<&mut [u8]>, &[u8]) {
++        (None, &[])
++    }
++
++    fn bun_aot_entry_module_ids(_result: &EngineResult) -> &[EngineModuleId] {
++        &[]
++    }
++
++    fn bun_aot_new_statistics() -> Statistics {
++        Statistics(Opaque::new(()))
++    }
++
++    fn bun_aot_statistic(_statistics: &Statistics, _id: StatisticId) -> u64 {
++        0
++    }
++
++    fn bun_aot_log_time_outside_stages(_name: &str) {}
++
++    fn bun_aot_log_part_outside_stages(_name: &str) {}
++
++    fn bun_aot_new_report_line(_kind: ExplainSet, _text: Vec<u8>) -> ReportEntry {
++        ReportEntry(Opaque::new(()))
++    }
++
++    fn bun_aot_write_summary(_input: &ReportInput<'_>, _has_colors: bool, _out: &mut Vec<u8>) {}
++
++    fn bun_aot_write_developer_options(_options: &AotOptions, _out: &mut Vec<u8>) {}
++
++    fn bun_aot_collect_report_entries(_input: &ReportInput<'_>, _kinds: ExplainSet) -> Vec<ReportEntry> {
++        Vec::new()
++    }
++
++    fn bun_aot_report_entries_to_messages(_texts: &SourceTexts, _entries: &[ReportEntry]) -> Vec<ReportMessage> {
++        Vec::new()
++    }
++
++    fn bun_aot_write_obfuscation_map(_engine: &EngineResult, _texts: &SourceTexts, _file_name: &[u8], _debug_id: Option<&[u8]>) -> Result<Vec<u8>, SourceChanged> {
++        Ok(Vec::new())
++    }
++
++    fn bun_aot_globals_that_a_window_replaces() -> Vec<u32> {
++        Vec::new()
++    }
++
++    fn bun_aot_lists_laid_anew_between_test_files() -> Vec<u32> {
++        Vec::new()
++    }
++
++    fn bun_aot_find_importers_outside_run(_root: &[u8], files: &[Vec<u8>], _is_compiled: &(dyn Fn(&[u8]) -> bool + Sync)) -> Vec<Option<Vec<u8>>> {
++        files.iter().map(|_| None).collect()
++    }
++
++    fn bun_aot_imports_vitest(_path: &[u8], _text: &[u8]) -> bool {
++        false
++    }
++
++    fn bun_aot_name_values_of_unlinked_files<'a>(_files: &'a Files<'_>) -> Box<dyn NamedValues + 'a> {
++        unreachable!("{NO_ENGINE}")
++    }
++}
+diff --git a/src/jsc/bindings/BunCompilers.cpp b/src/jsc/bindings/BunCompilers.cpp
+index 3fcbbb847b5..69f86c7c9ff 100644
+--- a/src/jsc/bindings/BunCompilers.cpp
++++ b/src/jsc/bindings/BunCompilers.cpp
+@@ -4,5 +4,9 @@
+ 
+ extern "C" bool Bun__AOT__hasCompiler()
+ {
++#if defined(BUN_NO_AOT_COMPILER)
++    return false;
++#else
+     return !JSC::isFeatureRemoved(JSC::RemovableFeature::ImageCompiler);
++#endif
+ }
 diff --git a/src/jsc/bindings/BunProcess.cpp b/src/jsc/bindings/BunProcess.cpp
-index 1d015587674..b679aa45afc 100644
+index 3a262c34362..122c22609f2 100644
 --- a/src/jsc/bindings/BunProcess.cpp
 +++ b/src/jsc/bindings/BunProcess.cpp
-@@ -312,8 +312,9 @@ static JSValue constructVersions(VM& vm, JSObject* processObject)
+@@ -331,8 +331,9 @@ static JSValue constructVersions(VM& vm, JSObject* processObject)
      putVersion("icu", icuVersionString());
      putVersion("unicode", unicodeVersionString());
      putVersion("sqlite", String::fromLatin1(Bun__sqlite3_version()));
@@ -135,7 +328,7 @@ index 09a2f95a5db..a1e165f1da9 100644
  #include "sqlite3_local.h"
  #endif
 diff --git a/src/jsc/bindings/sqlite/lazy_sqlite3.h b/src/jsc/bindings/sqlite/lazy_sqlite3.h
-index f9c964ac80f..f283c996dd8 100644
+index eefb6c6a491..0c438ad83f4 100644
 --- a/src/jsc/bindings/sqlite/lazy_sqlite3.h
 +++ b/src/jsc/bindings/sqlite/lazy_sqlite3.h
 @@ -1,7 +1,11 @@
@@ -151,73 +344,267 @@ index f9c964ac80f..f283c996dd8 100644
  
  #if !OS(WINDOWS)
 diff --git a/src/runtime/Cargo.toml b/src/runtime/Cargo.toml
-index a1e652b8d6f..be14b6a788e 100644
+index a8ab2276449..8aba855dfe1 100644
 --- a/src/runtime/Cargo.toml
 +++ b/src/runtime/Cargo.toml
-@@ -64,10 +64,10 @@ bun_parsers.workspace = true
- bun_io.workspace = true
+@@ -71,12 +71,12 @@ bun_jpeg.workspace = true
  bun_js_parser.workspace = true
  bun_js_parser_jsc.workspace = true
+ bun_sema.workspace = true
 -bun_sema_driver.workspace = true
+ bun_aot = { package = "bun_aot_interface", path = "../aot/interface" }
+ bun_lint.workspace = true
 -bun_lint_driver.workspace = true
 -bun_format_conformance.workspace = true
 -bun_sema_baselines.workspace = true
-+bun_sema_driver = { workspace = true, optional = true }
++bun_sema_driver.workspace = true
 +bun_lint_driver = { workspace = true, optional = true }
 +bun_format_conformance = { workspace = true, optional = true }
 +bun_sema_baselines = { workspace = true, optional = true }
  bun_js_printer.workspace = true
  bun_jsc.workspace = true
- bun_libarchive.workspace = true
-@@ -119,4 +119,7 @@ bun_patch_jsc.workspace = true
- bun_css_jsc.workspace = true
+ bun_archive.workspace = true
+@@ -138,4 +138,7 @@ bun_css_jsc.workspace = true
+ bun_iocp.workspace = true
  
  [features]
 -default = []
 +default = ["tooling"]
 +# `bun check`, `bun lint` and `bun fmt`, and `--check` of `bun run`, `bun test` and `bun build`: the type checker, the
 +# linter and the formatter. Without it those commands say they aren't in this build (cli/without_tooling.rs).
-+tooling = ["dep:bun_sema_driver", "dep:bun_lint_driver", "dep:bun_format_conformance", "dep:bun_sema_baselines"]
++tooling = ["dep:bun_lint_driver", "dep:bun_format_conformance", "dep:bun_sema_baselines"]
+diff --git a/src/runtime/api/bundle_thread.rs b/src/runtime/api/bundle_thread.rs
+index 833cb0da156..3e94dcb3aae 100644
+--- a/src/runtime/api/bundle_thread.rs
++++ b/src/runtime/api/bundle_thread.rs
+@@ -360,6 +360,7 @@ pub(super) fn cancel_if_started(js: &BundleJs) {
+     TURN.broadcast();
+ }
+ 
++#[cfg_attr(not(feature = "tooling"), allow(dead_code))]
+ /// `Started::content_mappers` of the build whose seat has `cancelled`, for its type check.
+ pub(super) fn content_mappers(cancelled: &AtomicBool) -> KillSwitch {
+     let state = STATE.lock();
+diff --git a/src/runtime/api/js_bundle_completion_task.rs b/src/runtime/api/js_bundle_completion_task.rs
+index 76c38d4cf8b..9b46f56b401 100644
+--- a/src/runtime/api/js_bundle_completion_task.rs
++++ b/src/runtime/api/js_bundle_completion_task.rs
+@@ -98,6 +98,7 @@ enum Delivery {
+     Abandon,
+ }
+ 
++#[cfg_attr(not(feature = "tooling"), allow(dead_code))]
+ struct DeclarationOutputs {
+     loaders: bun_ast::LoaderHashTable,
+     typed_files_skipped_for: Option<&'static str>,
+@@ -283,6 +284,7 @@ fn check_types_and_emit_declarations_with_external_code(
+     })
+ }
+ 
++#[cfg_attr(not(feature = "tooling"), allow(dead_code))]
+ fn write_declarations(outdir: &[u8], output_files: &mut [OutputFile]) -> bun_bundler::Result<()> {
+     let directory = Dir::cwd().make_open_path(outdir, bun_sys::OpenDirOptions::default())?;
+     for file in output_files.iter_mut() {
+@@ -295,6 +297,10 @@ fn write_declarations(outdir: &[u8], output_files: &mut [OutputFile]) -> bun_bun
+ }
+ 
+ impl JSBundleCompletionTask {
++    #[cfg(not(feature = "tooling"))]
++    fn add_declarations(&mut self, _declarations: &DeclarationOutputs) {}
++
++    #[cfg(feature = "tooling")]
+     fn add_declarations(&mut self, declarations: &DeclarationOutputs) {
+         bun_removable_features::removable_body!(Check, Abort, {
+             use crate::cli::{check_command, compile_command};
+@@ -851,6 +857,7 @@ bun_jsc::jsc_abi_extern! {
+ // ─── On the bundle thread ────────────────────────────────────────────────────
+ 
+ /// Stops the content mappers of the build of `completion`, which the bundle thread runs.
++#[cfg_attr(not(feature = "tooling"), allow(dead_code))]
+ pub(crate) fn kill_switch_of(completion: dispatch::CompletionHandle<'_>) -> KillSwitch {
+     bundle_thread::content_mappers(completion.cancelled)
+ }
+diff --git a/src/runtime/cli/build_command.rs b/src/runtime/cli/build_command.rs
+index 38948030c37..25edbc0f5d1 100644
+--- a/src/runtime/cli/build_command.rs
++++ b/src/runtime/cli/build_command.rs
+@@ -634,6 +634,7 @@ impl BuildCommand {
+         // `this_transpiler` for the rest of its life. Snapshot every options
+         // field read after that point so the borrow checker is satisfied.
+         let opt_output_dir: Box<[u8]> = this_transpiler.options.output_dir.clone();
++        #[cfg_attr(not(feature = "tooling"), allow(unused_variables))]
+         let opt_loaders =
+             bun_core::UnwrapOrOom::unwrap_or_oom(this_transpiler.options.loaders.clone());
+         let opt_minify_identifiers = this_transpiler.options.minify_identifiers;
+@@ -803,7 +804,9 @@ impl BuildCommand {
+             }
+         }
+ 
++        #[cfg(feature = "tooling")]
+         let mut already_in_outdir = Vec::new();
++        #[cfg(feature = "tooling")]
+         if ctx.bundler_options.dts {
+             already_in_outdir = super::compile_command::add_declaration_files(
+                 crate::cli::check_command::take_declaration_files(),
+@@ -819,7 +822,9 @@ impl BuildCommand {
+             }
+         }
+ 
++        #[cfg(feature = "tooling")]
+         let mut compiler_options = Vec::new();
++        #[cfg(feature = "tooling")]
+         if writes_typed_files {
+             let request = super::compile_command::TypedOutputs {
+                 working_directory: bun_resolver::fs::FileSystem::get().top_level_dir(),
+@@ -835,6 +840,7 @@ impl BuildCommand {
+                 super::compile_command::add_typed_files(&request, log, &mut output_files);
+         }
+ 
++        #[cfg(feature = "tooling")]
+         if ctx.bundler_options.library {
+             super::compile_command::add_package_files(
+                 ctx,
 diff --git a/src/runtime/cli/check_command.rs b/src/runtime/cli/check_command.rs
-index 5cbcda0bf10..9bc1ffba3fb 100644
+index 93735ffdf3b..f84592c63f1 100644
 --- a/src/runtime/cli/check_command.rs
 +++ b/src/runtime/cli/check_command.rs
-@@ -9,7 +9,8 @@ use bun_bundler::options::{TypeChecked, loaders_from_transform_options};
- use bun_clap as clap;
- use bun_core::{Global, Output, ZStr, env_var};
+@@ -18,7 +18,8 @@ use bun_options_types::context::ContextData;
+ use bun_options_types::schema::api::TransformOptions;
+ use bun_paths::Path;
  use bun_sema_driver::format::{self, Layout, Style};
--use bun_sema_driver::host::{AlreadyRead, BeforeRead, Provided};
+-use bun_sema_driver::host::{AlreadyRead, BeforeRead, Provided, Transport, check_entry_point_dirs};
 +pub(crate) use bun_sema_driver::host::BeforeRead;
-+use bun_sema_driver::host::{AlreadyRead, Provided};
++use bun_sema_driver::host::{AlreadyRead, Provided, Transport, check_entry_point_dirs};
  use bun_sema_driver::{
-     Category, CommandLine, CompilerOption, Diagnostic, FlagError, Progress, RejectedFlag, Report,
-     Request, ScriptKind,
+     Category, CommandLine, CompilerOption, Diagnostic, FlagError, PlanOptions, Progress,
+     RejectedFlag, Report, Request, ScriptKind,
+diff --git a/src/runtime/cli/compile_command.rs b/src/runtime/cli/compile_command.rs
+index 0e035d88e1d..1c4d52e2947 100644
+--- a/src/runtime/cli/compile_command.rs
++++ b/src/runtime/cli/compile_command.rs
+@@ -3,6 +3,7 @@ mod command;
+ mod configuration;
+ mod entry_points;
+ mod failure;
++#[cfg(feature = "tooling")]
+ mod library;
+ mod printing;
+ mod reports;
+@@ -31,10 +32,31 @@ use bun_trim::TrimError;
+ pub(crate) use self::build::{check_entry_points_are_kept, compile_to_executable};
+ pub(crate) use self::command::compile_from_context;
+ pub(crate) use self::configuration::DEFAULT_LIBRARY_OUTDIR;
++#[cfg(feature = "tooling")]
+ pub(crate) use self::library::{
+     TypedOutputs, add_declaration_files, add_package_files, add_typed_files,
+     check_names_of_entry_points, configure_library, is_declaration_file, is_typed_file,
+ };
++// `--library` and declaration files need the type checker, which the `tooling` feature leaves out.
++#[cfg(not(feature = "tooling"))]
++pub(crate) fn configure_library(_ctx: &mut bun_options_types::context::ContextData) {
++    bun_core::Output::err_generic(
++        "--library is not available in this build of Bun (built without the \"tooling\" feature)",
++        (),
++    );
++    bun_core::Global::exit(1);
++}
++#[cfg(not(feature = "tooling"))]
++pub(crate) fn check_names_of_entry_points(_ctx: &bun_options_types::context::ContextData, _root: &[u8]) {}
++#[cfg(not(feature = "tooling"))]
++pub(crate) fn is_declaration_file(_file: &bun_bundler::options::OutputFile) -> bool {
++    false
++}
++#[cfg(not(feature = "tooling"))]
++pub(crate) fn is_typed_file(_file: &bun_bundler::options::OutputFile) -> bool {
++    false
++}
++#[cfg_attr(not(feature = "tooling"), allow(unused_imports))]
+ pub(crate) use self::printing::{
+     exit_with_failure, print_error_and_notes, print_failure, print_log, print_report_messages,
+     time_since_start, write_trimmed_size,
+@@ -125,6 +147,7 @@ pub(crate) struct CompileOutcome {
+     pub(crate) line_count: u64,
+     pub(crate) untyped_file_count: u64,
+     /// `bun check --aot`: dependency files with unlisted type errors, or that it can't check.
++    #[cfg_attr(not(feature = "tooling"), allow(dead_code))]
+     pub(crate) unverified_dependency_file_count: u64,
+     /// `Compilation::names_added_to_builtins`
+     pub(crate) names_added_to_builtins: Vec<(u32, Vec<u8>)>,
+@@ -166,6 +189,7 @@ pub(crate) enum CompileFailure {
+     },
+     /// `files_checked`: 0 where the build ended before it had counted them.
+     Build {
++        #[cfg_attr(not(feature = "tooling"), allow(dead_code))]
+         files_checked: u32,
+     },
+     Assets(AssetError),
+diff --git a/src/runtime/cli/compile_command/build.rs b/src/runtime/cli/compile_command/build.rs
+index 60f461e8e06..6cc2675ac33 100644
+--- a/src/runtime/cli/compile_command/build.rs
++++ b/src/runtime/cli/compile_command/build.rs
+@@ -609,7 +609,11 @@ fn build_program(
+         worker_pool: bundler.worker_pool,
+         plugins: bundler.plugins,
+         file_map: bundler.file_map,
++        #[cfg(feature = "tooling")]
+         typescript_libs: bun_sema_driver::Libs::Bundled(crate::cli::typescript_libs::BUNDLED),
++        // Without the `tooling` feature there is no ahead-of-time compiler to hand them to.
++        #[cfg(not(feature = "tooling"))]
++        typescript_libs: bun_sema_driver::Libs::Directory(b"/"),
+     });
+     built.map_err(|failure| {
+         let log = request.log;
+diff --git a/src/runtime/cli/compile_options.rs b/src/runtime/cli/compile_options.rs
+index d968dcebfc7..6c3e26c533f 100644
+--- a/src/runtime/cli/compile_options.rs
++++ b/src/runtime/cli/compile_options.rs
+@@ -846,6 +846,7 @@ fn exit_with_error(error: &OptionError<'_>, origin: RequestOrigin) -> ! {
+     exit_with_message(&message);
+ }
+ 
++#[cfg_attr(not(feature = "tooling"), allow(dead_code))]
+ pub(crate) fn code_generation_from_strings(exec_argv: &[u8]) -> CodeGenerationFromStrings {
+     read_exec_argv(exec_argv).code_generation_from_strings
+ }
+diff --git a/src/runtime/cli/content_mapper_process.rs b/src/runtime/cli/content_mapper_process.rs
+index a3c4a32bc6a..a6edd39dfc8 100644
+--- a/src/runtime/cli/content_mapper_process.rs
++++ b/src/runtime/cli/content_mapper_process.rs
+@@ -7,6 +7,8 @@
+ //!
+ //! The process may go on after the check, as it does for `Bun.build`. `Programs::close` cleans up everything: the
+ //! programs have exited, the pipes and the loop are closed, and the thread has ended.
++// Without the `tooling` feature the type checker, linter and formatter that use this are left out.
++#![cfg_attr(not(feature = "tooling"), allow(dead_code))]
+ 
+ use core::cell::Cell;
+ use core::time::Duration;
 diff --git a/src/runtime/cli/lint_command.rs b/src/runtime/cli/lint_command.rs
-index d726735999b..1f6ee2ed3cb 100644
+index e304898a6bb..8c1b573a611 100644
 --- a/src/runtime/cli/lint_command.rs
 +++ b/src/runtime/cli/lint_command.rs
-@@ -16,7 +16,7 @@ use bun_bunfig::Above;
+@@ -17,7 +17,7 @@ use bun_bunfig::Above;
  
  pub(crate) struct LintCommand;
  
 -pub(crate) use bun_lint_driver::cli::HELP;
 +pub(crate) use bun_lint_driver::cli::{HELP, Help};
  
- /// True if `bun lint` is a command. A release build doesn't have it: there `bun lint` runs the project's own `lint`.
- pub(crate) const IS_ENABLED: bool = bun_core::Environment::IS_CANARY;
+ /// True if `bun lint --run-eslint-tests` exists, for `test/cli/lint/conformance.test.ts`. A release build doesn't have
+ /// it.
 diff --git a/src/runtime/cli/mod.rs b/src/runtime/cli/mod.rs
-index 9be3a69cffb..1c77e324338 100644
+index 6de2e7674c0..4e3f6e6cf7a 100644
 --- a/src/runtime/cli/mod.rs
 +++ b/src/runtime/cli/mod.rs
-@@ -136,6 +136,7 @@ pub(crate) mod upgrade_command;
+@@ -142,6 +142,7 @@ pub(crate) mod upgrade_command;
  pub(crate) mod add_command;
  #[path = "audit_command.rs"]
  pub(crate) mod audit_command;
 +#[cfg(feature = "tooling")]
  #[path = "check_command.rs"]
  pub(crate) mod check_command;
- #[path = "dedupe_command.rs"]
-@@ -144,12 +145,15 @@ pub(crate) mod dedupe_command;
+ #[path = "content_mapper_process.rs"]
+@@ -152,12 +153,15 @@ pub(crate) mod dedupe_command;
  pub(crate) mod filter_arg;
  #[path = "filter_run.rs"]
  pub(crate) mod filter_run;
@@ -233,22 +620,22 @@ index 9be3a69cffb..1c77e324338 100644
  #[path = "lint_js.rs"]
  pub(crate) mod lint_js;
  #[path = "multi_run.rs"]
-@@ -191,7 +195,14 @@ pub(crate) mod remove_command;
- pub(crate) mod scan_command;
+@@ -201,7 +205,14 @@ pub(crate) mod scan_command;
  #[path = "script_or_command.rs"]
  pub(crate) mod script_or_command;
+ mod short_run;
 +#[cfg(feature = "tooling")]
- mod typescript_libs;
+ pub(crate) mod typescript_libs;
 +// Without the `tooling` feature, `bun check`, `bun lint` and `bun fmt` say they aren't in this build.
 +#[cfg(not(feature = "tooling"))]
 +#[path = "without_tooling.rs"]
 +mod without_tooling;
 +#[cfg(not(feature = "tooling"))]
-+pub(crate) use without_tooling::{check_command, format_command, lint_command};
++pub(crate) use without_tooling::{check_command, format_command, lint_command, lint_js};
  #[path = "unlink_command.rs"]
  pub(crate) mod unlink_command;
  #[path = "update_command.rs"]
-@@ -1878,7 +1889,7 @@ To create a project with the official Next.js scaffolding tool, run
+@@ -1891,7 +1902,7 @@ To create a project with the official Next.js scaffolding tool, run
      }
  
      /// Prints the flags for `bun lint --help` and `bun fmt --help`: the common ones, or with `all`, every flag by group.
@@ -258,24 +645,55 @@ index 9be3a69cffb..1c77e324338 100644
              for group in help.groups {
                  pretty!("\n<b>{}:<r>", group.title);
 diff --git a/src/runtime/cli/run_command.rs b/src/runtime/cli/run_command.rs
-index 4de49a0c330..b78ad0f57d4 100644
+index 2fde084946d..c69d9ba7edc 100644
 --- a/src/runtime/cli/run_command.rs
 +++ b/src/runtime/cli/run_command.rs
-@@ -797,7 +797,7 @@ Full documentation is available at <magenta>https://bun.com/docs/cli/run<r>
+@@ -720,7 +720,7 @@ Full documentation is available at <magenta>https://bun.com/docs/cli/run<r>
          path: &[u8],
          loader: Option<Loader>,
          arguments: &[Box<[u8]>],
 -        before_read: Option<bun_sema_driver::host::BeforeRead>,
 +        before_read: Option<crate::cli::check_command::BeforeRead>,
      ) -> bool {
+         bun_removable_features::removable_definition!(Check, Self::check_main);
          use crate::cli::check_command::{EntryPoint, check_before};
-         let main = EntryPoint {
+@@ -1361,6 +1361,7 @@ impl Run<'_> {
+         Self::add_conditional_globals(global, ctx);
+ 
+         if ctx.runtime_options.eval.reads_configuration {
++            #[cfg(feature = "tooling")]
+             bun_removable_features::removable_body_behind_value!(Tools, {
+                 crate::read_ahead::enable(vm, true);
+                 let script = ctx.runtime_options.eval.script;
+diff --git a/src/runtime/cli/run_compiled.rs b/src/runtime/cli/run_compiled.rs
+index d0a9099e876..3f314dff00b 100644
+--- a/src/runtime/cli/run_compiled.rs
++++ b/src/runtime/cli/run_compiled.rs
+@@ -571,6 +571,7 @@ const NO_DESCRIPTOR: &[u8] = b"-";
+ 
+ #[cold]
+ #[inline(never)]
++#[cfg_attr(not(feature = "tooling"), allow(dead_code))]
+ pub(crate) fn print_failure_and_exit(ctx: &ContextData, failure: &CompileFailure) -> ! {
+     exit_with_failure(
+         ctx.log,
+diff --git a/src/runtime/cli/short_run.rs b/src/runtime/cli/short_run.rs
+index 7c25b001a8a..0a50d96ebd2 100644
+--- a/src/runtime/cli/short_run.rs
++++ b/src/runtime/cli/short_run.rs
+@@ -1,4 +1,6 @@
+ //! For `bun check`, `bun lint` and `bun fmt`, which start many threads and end soon.
++// Without the `tooling` feature the type checker, linter and formatter that use this are left out.
++#![cfg_attr(not(feature = "tooling"), allow(dead_code))]
+ 
+ pub(crate) fn expect_many_threads() {
+     bun_threading::mutex::spin_before_sleeping();
 diff --git a/src/runtime/cli/without_tooling.rs b/src/runtime/cli/without_tooling.rs
 new file mode 100644
-index 00000000000..2f59fe93c05
+index 00000000000..f5d3941b345
 --- /dev/null
 +++ b/src/runtime/cli/without_tooling.rs
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,229 @@
 +//! `bun check`, `bun lint` and `bun fmt` in a Bun built without the `tooling` feature. The type checker, the linter and
 +//! the formatter are left out (`bun_sema_driver`, `bun_lint_driver`, `bun_format_conformance`), and these modules stand
 +//! in for `check_command.rs`, `lint_command.rs` and `format_command.rs`: the commands, and `--check` of
@@ -304,11 +722,11 @@ index 00000000000..2f59fe93c05
 +    pub(crate) const PARAMS: &[clap::Param<clap::Help>] = &[];
 +
 +    impl CheckCommand {
-+        pub(crate) fn exec(_args: &[&ZStr]) -> ! {
++        pub(crate) fn exec(_ctx: &mut bun_options_types::context::ContextData, _args: &[&ZStr]) -> ! {
 +            super::unavailable("bun check")
 +        }
 +
-+        pub(crate) fn exec_without_arguments() -> ! {
++        pub(crate) fn exec_without_arguments(_ctx: &mut bun_options_types::context::ContextData) -> ! {
 +            super::unavailable("bun check")
 +        }
 +    }
@@ -346,7 +764,11 @@ index 00000000000..2f59fe93c05
 +    const NO_CHECK: &str = "Type checking (--check) is not available in this build of Bun (built without the \"tooling\" feature)";
 +
 +    /// Fails: there is no type checker to run.
-+    pub(crate) fn check_before(_entry_points: &[EntryPoint], _before_read: Option<BeforeRead>) -> bool {
++    pub(crate) fn check_before(
++        _args: &bun_options_types::schema::api::TransformOptions,
++        _entry_points: &[EntryPoint],
++        _before_read: Option<BeforeRead>,
++    ) -> bool {
 +        Output::err_generic("{}", (NO_CHECK,));
 +        false
 +    }
@@ -355,18 +777,65 @@ index 00000000000..2f59fe93c05
 +        None
 +    }
 +
-+    pub(crate) fn check_for_build_command(_checked: TypeChecked, log: &mut bun_ast::Log) -> bool {
++    pub(crate) fn check_for_build_command(_checked: TypeChecked, log: &bun_ast::Log) -> bool {
 +        log.add_error(None, bun_ast::Loc::EMPTY, NO_CHECK);
 +        false
 +    }
 +
-+    pub(crate) fn check_for_bun_build(_checked: TypeChecked, log: &mut bun_ast::Log) -> bool {
++    pub(crate) fn check_for_bun_build(_checked: TypeChecked, log: &bun_ast::Log) -> bool {
 +        log.add_error(None, bun_ast::Loc::EMPTY, NO_CHECK);
 +        false
 +    }
 +
-+    pub(crate) fn check_project_before(before_read: Option<BeforeRead>) -> bool {
-+        check_before(&[], before_read)
++    pub(crate) fn check_project_before(
++        args: &bun_options_types::schema::api::TransformOptions,
++        before_read: Option<BeforeRead>,
++    ) -> bool {
++        check_before(args, &[], before_read)
++    }
++
++    /// `--runExternalCode` lets the type checker run a project's content mappers; there is no checker.
++    pub(crate) fn is_allowed_to_run_code(_args: &[&ZStr], _passed_on: usize) -> bool {
++        false
++    }
++
++    pub(crate) fn set_command_runs_external_code(_runs_external_code: bool) {}
++
++    pub(crate) fn command_runs_external_code() -> bool {
++        false
++    }
++
++    pub(crate) fn check_for_bun_build_with_external_code(
++        checked: TypeChecked,
++        log: &bun_ast::Log,
++    ) -> bool {
++        let _ = checked;
++        log.add_error(None, bun_ast::Loc::EMPTY, NO_CHECK);
++        false
++    }
++
++    pub(crate) fn check_and_emit_declarations(
++        checked: TypeChecked,
++        log: &bun_ast::Log,
++        _writes_package_json: bool,
++    ) -> bool {
++        check_for_bun_build_with_external_code(checked, log)
++    }
++
++    pub(crate) fn check_and_emit_declarations_with_external_code(
++        checked: TypeChecked,
++        log: &bun_ast::Log,
++        writes_package_json: bool,
++    ) -> bool {
++        check_and_emit_declarations(checked, log, writes_package_json)
++    }
++
++    pub(crate) fn check_and_emit_declarations_for_build_command(
++        checked: TypeChecked,
++        log: &bun_ast::Log,
++        writes_package_json: bool,
++    ) -> bool {
++        check_and_emit_declarations(checked, log, writes_package_json)
 +    }
 +}
 +
@@ -376,6 +845,7 @@ index 00000000000..2f59fe93c05
 +    use bun_core::ZStr;
 +
 +    /// `bun lint` isn't a command: it runs the project's own `lint`.
++    #[allow(dead_code)]
 +    pub(crate) const IS_ENABLED: bool = false;
 +
 +    pub(crate) struct Group {
@@ -431,23 +901,20 @@ index 00000000000..2f59fe93c05
 +    }
 +}
 +
-+/// For src/jsc/bindings/LintHost.h (`lint_js.rs`). No file is ever being linted.
-+#[repr(C)]
-+pub(crate) struct LintSpan {
-+    ptr: *const u8,
-+    len: usize,
-+}
++/// `lint_js.rs`'s part that codegen finds (`HOST_EXPORT(Bun__Lint__ask)`, src/jsc/bindings/LintHost.h). No file is ever
++/// being linted.
++pub(crate) mod lint_js {
++    #[repr(C)]
++    pub(crate) struct LintSpan {
++        ptr: *const u8,
++        len: usize,
++    }
 +
-+#[unsafe(no_mangle)]
-+extern "C" fn Bun__Lint__ask(
-+    _global: &bun_jsc::JSGlobalObject,
-+    _kind: u32,
-+    _details: *const u8,
-+    _details_len: usize,
-+) -> LintSpan {
-+    LintSpan {
-+        ptr: core::ptr::null(),
-+        len: 0,
++    pub(crate) fn ask(_global: &bun_jsc::JSGlobalObject, _kind: u32, _details: &[u8]) -> LintSpan {
++        LintSpan {
++            ptr: core::ptr::null(),
++            len: 0,
++        }
 +    }
 +}
 +
@@ -457,38 +924,106 @@ index 00000000000..2f59fe93c05
 +    core::ptr::null()
 +}
 diff --git a/src/runtime/jsc_hooks.rs b/src/runtime/jsc_hooks.rs
-index 920f9c46294..bbbec081258 100644
+index 9c4cc822a2d..0c4f4bc6aec 100644
 --- a/src/runtime/jsc_hooks.rs
 +++ b/src/runtime/jsc_hooks.rs
-@@ -104,6 +104,7 @@ pub(crate) struct RuntimeState {
-     /// `clear_all_for_vm`.
-     pub(crate) cron_jobs: Vec<bun_ptr::RefPtr<crate::api::cron::CronJob>>,
+@@ -105,6 +105,7 @@ pub(crate) struct RuntimeState {
+     pub(crate) browsers: crate::webview::Browsers,
+     pub(crate) spare_codec_memory: JsCell<crate::node::node_zlib_binding::SpareCodecMemory>,
      /// `bun lint`: what runs the rules of JavaScript plugins in this VM.
 +    #[cfg(feature = "tooling")]
      pub(crate) lint: core::cell::OnceCell<Box<crate::cli::lint_js::LintVm>>,
      /// The `uv_loop_t` that addons get for this VM. Stored inline because addons
      /// keep its address for as long as the VM lives.
-@@ -197,6 +198,7 @@ pub(crate) fn global_dns_data() -> &'static core::cell::OnceCell<Box<crate::dns_
+@@ -192,12 +193,14 @@ pub(crate) fn request_pools(vm: &VirtualMachine) -> &crate::server::RequestPools
  }
  
  /// [`RuntimeState::lint`] of this thread's VM.
 +#[cfg(feature = "tooling")]
  #[inline]
  pub(crate) fn lint_vm() -> &'static core::cell::OnceCell<Box<crate::cli::lint_js::LintVm>> {
-     let state = runtime_state();
-@@ -206,6 +208,7 @@ pub(crate) fn lint_vm() -> &'static core::cell::OnceCell<Box<crate::cli::lint_js
+     &runtime_state().lint
  }
  
  /// Takes [`RuntimeState::lint`] out of this thread's VM, which is about to end.
 +#[cfg(feature = "tooling")]
  pub(crate) fn take_lint_vm() -> Option<Box<crate::cli::lint_js::LintVm>> {
-     let state = runtime_state();
+     let state = RUNTIME_STATE.get();
      debug_assert!(!state.is_null(), "take_lint_vm before init_runtime_state");
-@@ -378,6 +381,7 @@ unsafe fn init_runtime_state(
-         },
-         wake_ctx: None,
-         cron_jobs: Vec::new(),
+@@ -310,6 +313,7 @@ fn init_runtime_state(vm: &VirtualMachine, opts: &InitOptions) -> OpaqueRuntimeS
+         memory_pressure_watcher: Default::default(),
+         browsers: Default::default(),
+         spare_codec_memory: JsCell::default(),
 +        #[cfg(feature = "tooling")]
          lint: core::cell::OnceCell::new(),
-         // SAFETY: `vm` is the live VM being initialized. `VirtualMachine::init`
-         // wrote `handle` before calling this hook (the wake context below reads
+         uv_loop: crate::napi::uv::UvLoop::new(vm.handle()),
+     }));
+diff --git a/src/runtime/lib.rs b/src/runtime/lib.rs
+index 63c0170fbbd..c8a5f9a236d 100644
+--- a/src/runtime/lib.rs
++++ b/src/runtime/lib.rs
+@@ -53,8 +53,51 @@ pub(crate) mod shell;
+ // cycle the `bun_bun_js` shims were papering over.
+ #[path = "api.rs"]
+ pub(crate) mod api;
++#[cfg(feature = "tooling")]
+ pub(crate) mod checker_queries_testing;
++#[cfg(feature = "tooling")]
+ pub(crate) mod code_resolver_testing;
++// What codegen finds in the two modules above (`bun:internal-for-testing`), when the `tooling` feature leaves them out.
++#[cfg(not(feature = "tooling"))]
++pub(crate) mod checker_queries_testing {
++    use bun_jsc::JsResult;
++    use bun_jsc::bindgen::JsScope;
++
++    pub(crate) fn describe_checker_queries(
++        _cx: &mut JsScope<'_>,
++        _entry_point: &[u8],
++        _threads: Option<i32>,
++    ) -> JsResult<Option<Vec<u8>>> {
++        Ok(None)
++    }
++}
++#[cfg(not(feature = "tooling"))]
++pub(crate) mod code_resolver_testing {
++    use bun_jsc::JsResult;
++    use bun_jsc::bindgen::JsScope;
++
++    pub(crate) fn describe_code_graph(
++        _cx: &mut JsScope<'_>,
++        _entry_points: &[u8],
++        _conditions: &[u8],
++        _threads: i32,
++        _defines: &[u8],
++        _features: &[u8],
++        _working_directory: &[u8],
++    ) -> JsResult<Option<Vec<u8>>> {
++        Ok(None)
++    }
++
++    pub(crate) fn resolve_computed_specifier(
++        _cx: &mut JsScope<'_>,
++        _importer: &[u8],
++        _prefix: &[u8],
++        _suffix: &[u8],
++        _kind: &[u8],
++    ) -> JsResult<Option<Vec<u8>>> {
++        Ok(None)
++    }
++}
+ pub(crate) mod dispatch;
+ pub(crate) mod hw_exports;
+ #[cfg(debug_assertions)]
+diff --git a/src/runtime/read_ahead.rs b/src/runtime/read_ahead.rs
+index 8c66791f1bd..9f875df54b7 100644
+--- a/src/runtime/read_ahead.rs
++++ b/src/runtime/read_ahead.rs
+@@ -1,6 +1,8 @@
+ //! Module loading for the VMs that run a linter's or a formatter's configuration and plugins. These load hundreds of small
+ //! modules, one `require` after the other. Here other threads resolve, read, transpile and compile a module's imports as soon
+ //! as they are known, and the VMs of a process share the result.
++// Without the `tooling` feature the type checker, linter and formatter that use this are left out.
++#![cfg_attr(not(feature = "tooling"), allow(dead_code))]
+ 
+ use core::cell::{Cell, RefCell};
+ use std::borrow::Cow;

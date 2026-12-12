@@ -6,8 +6,8 @@
 //           seconds, a cold one takes an hour or more)
 //
 // The patch adds Bun's `release-minimal` build profile: a release build without what the server never runs, the
-// type checker, linter and formatter (`bun check`, `bun lint`, `bun fmt` and `--check`; about 24 MB) and the bundled
-// sqlite3 (bun:sqlite opens the system's library instead). Everything the server uses is kept: Bun.serve, bun:ffi,
+// type checker, linter and formatter (`bun check`, `bun lint`, `bun fmt` and `--check`), the ahead-of-time compiler
+// built on the type checker (`bun build --aot`; together about 60 MB) and the bundled sqlite3 (bun:sqlite opens the system's library instead). Everything the server uses is kept: Bun.serve, bun:ffi,
 // workers, Bun.WebView, Bun.Image, Bun.Transpiler, HTMLRewriter, WebCrypto, Intl. The development tools (`lint:ts`,
 // `bun test`) still need Bun canary, not this build.
 //
@@ -31,9 +31,9 @@ import { $ } from "bun";
 import { checkout, msvc, output, requireTools, run, windows } from "./build_tools";
 import { glibcSysroot } from "./glibc_sysroot";
 
-/** Bun 1.4.4 as it is on main at this commit; the patch is written against it. */
-const VERSION = "1.4.4";
-const COMMIT = "38afee6c84fcf48c0edb2466aa4b27d287a59c30";
+/** Bun 1.5.0 as it is on main at this commit (1.5.0-canary.1); the patch is written against it. */
+const VERSION = "1.5.0";
+const COMMIT = "1b19bb0894494de91ff8dc35da99f5fe0384f161";
 const REPO = "https://github.com/oven-sh/bun.git";
 const PATCH = join(import.meta.dir, "patches", "bun-minimal.patch");
 

@@ -238,9 +238,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The Bun the AppImages pack: Bun built from the pinned commit with scripts/patches/bun-minimal.patch, without
-  # its type checker, linter and formatter. A cold build takes an hour or more; the cache makes it rare. The
-  # AppImage jobs restore this very cache entry.
+  # The Bun the AppImages pack: Bun built from the pinned commit (COMMIT in scripts/build_bun.ts, which the cache key
+  # hashes) with scripts/patches/bun-minimal.patch, without its type checker, linter, formatter and ahead-of-time
+  # compiler. A cold build takes an hour or more; the cache makes it rare. The AppImage jobs restore this very cache
+  # entry.
   bun:
     name: Bun, minimal (${{ matrix.arch }})
     strategy:
