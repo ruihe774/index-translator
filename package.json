@@ -27,7 +27,7 @@
     "@axe-core/playwright": "^4.13",
     "@mdn/browser-compat-data": "^8.1",
     "@playwright/test": "~1.64",
-    "@types/bun": "https://gitpkg.vercel.app/oven-sh/bun/packages/bun-types?9e76acc6fb78e1727e759518f35ed11481e698bf",
+    "@types/bun": "https://gitpkg.vercel.app/oven-sh/bun/packages/bun-types?1b19bb0894494de91ff8dc35da99f5fe0384f161",
     "browserslist": "^4.29",
     "doiuse": "^6.0",
     "eslint": "^10.6",

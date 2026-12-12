@@ -8,7 +8,7 @@
         "@axe-core/playwright": "^4.13",
         "@mdn/browser-compat-data": "^8.1",
         "@playwright/test": "~1.64",
-        "@types/bun": "https://gitpkg.vercel.app/oven-sh/bun/packages/bun-types?9e76acc6fb78e1727e759518f35ed11481e698bf",
+        "@types/bun": "https://gitpkg.vercel.app/oven-sh/bun/packages/bun-types?1b19bb0894494de91ff8dc35da99f5fe0384f161",
         "browserslist": "^4.29",
         "doiuse": "^6.0",
         "eslint": "^10.6",
@@ -102,7 +102,7 @@
 
     "@sindresorhus/merge-streams": ["@sindresorhus/merge-streams@4.0.0", "", {}, "sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ=="],
 
-    "@types/bun": ["bun-types@https://gitpkg.vercel.app/oven-sh/bun/packages/bun-types?9e76acc6fb78e1727e759518f35ed11481e698bf", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-JaHezctUnNgJXAgfDGeSykgRePi4YndCHL8u6nOdvdqcLsBVL4vmRFn6QUZKaB84NjgqKtw1gZ0rlnhz4tUuDg=="],
+    "@types/bun": ["bun-types@https://gitpkg.vercel.app/oven-sh/bun/packages/bun-types?1b19bb0894494de91ff8dc35da99f5fe0384f161", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-Y1DmKHOcuUDXzN/ak+T4LPiqHgdQeEwXxZA3XqqPR+1E4tlsb88dBzY79vxdbuS1XReQOrwti0ZQGGJOyEYwtw=="],
 
     "@types/esrecurse": ["@types/esrecurse@4.3.1", "", {}, "sha512-xJBAbDifo5hpffDBuHl0Y8ywswbiAp/Wi7Y/GtAgSlZyIABppyurxVueOPE8LUQOxdlgi6Zqce7uoEpqNTeiUw=="],
 
