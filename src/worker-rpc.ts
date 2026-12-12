@@ -159,13 +159,12 @@ export function serve<P extends Protocol<P>>(
   handlers: Handlers<P>,
   errorFields: (e: unknown) => Partial<ErrorReply> = () => ({}),
 ): void {
-  const scope = globalThis as unknown as Worker;
   const send = (req: number, body: object) =>
-    scope.postMessage(
+    postMessage(
       { ...body, req },
       Object.values(body).filter((v): v is ArrayBuffer => v instanceof ArrayBuffer),
     );
-  scope.onmessage = (event: MessageEvent<Requests<P>>) => {
+  addEventListener("message", (event: MessageEvent<Requests<P>>) => {
     const msg = event.data;
     const settle = (reply: object | undefined) => reply && send(msg.req, reply);
     const fail = (e: unknown) => send(msg.req, { type: "error", message: messageOf(e), ...errorFields(e) });
@@ -180,7 +179,7 @@ export function serve<P extends Protocol<P>>(
     } catch (e) {
       fail(e);
     }
-  };
+  });
 }
 
 export interface LazyModelOptions {
