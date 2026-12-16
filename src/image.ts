@@ -1,5 +1,5 @@
 // An uploaded image on its way to the engine: checked, decoded by Bun.Image and written out again
-// as a PNG, which is the one format the engine thread is given (libmtmd's stb_image reads it; it
+// as a PNG, which is the one format the engine thread is given (libmtmd's image decoder, Wuffs, reads it; it
 // has no WebP decoder). Every upload takes this path, a PNG too, so the engine only ever sees files
 // that Bun wrote, upright (EXIF orientation applied) and of a bounded size.
 

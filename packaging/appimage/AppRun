@@ -57,8 +57,8 @@ EOF
 esac
 
 cat >&2 <<EOF
-Index Translator bundles third-party software: llama.cpp and ggml (MIT, with stb_image, miniaudio
-and xxHash), audio.cpp (Apache-2.0,
+Index Translator bundles third-party software: llama.cpp and ggml (MIT, with Wuffs, miniaudio,
+xxHash, Shaderc, glslang and SPIRV-Tools), audio.cpp (Apache-2.0,
 with cJSON, SentencePiece, Abseil and libyaml, and Silero VAD's weights under MIT), Zig's runtime (MIT,
 with parts from musl) in both engines, libsoxr and libopus, LLVM's libc++ (Apache-2.0 with LLVM Exceptions) in both engines, libsoxr (LGPL-2.1 or later), libopus (BSD-3-Clause), turndown (MIT), Bun (MIT, with JavaScriptCore under the LGPL and other
 components) and, in the browser, pdf-inspector (MIT) and pdf.js (Apache-2.0, with fonts and

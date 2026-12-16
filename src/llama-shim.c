@@ -232,6 +232,9 @@ SHIM_API mtmd_context * shim_mtmd_load(const char * path, const struct llama_mod
     params.print_timings = false;
     // No warm-up run: the file is only loaded when the first image arrives, which then pays for it.
     params.warmup = false;
+    // Qwen3-VL images take up to 4096 tokens (src/image.ts `MAX_TOKENS`). Since llama.cpp v1.2.0 the encoder's
+    // default is capped at 46 * 46 = 2116 tokens, which would halve the resolution of a large image.
+    params.image_max_tokens = 4096;
     if (n_threads > 0) {
         params.n_threads = n_threads;
     }
@@ -243,7 +246,7 @@ SHIM_API mtmd_context * shim_mtmd_load(const char * path, const struct llama_mod
     return ctx;
 }
 
-// libmtmd's image decoder (vendor/stb/stb_image.h), which the library exports without a header.
+// libmtmd's image decoder: Wuffs' drop-in for stb_image (vendor/wuffs), which the library exports without a header.
 extern unsigned char * stbi_load_from_memory(const unsigned char * buffer, int len, int * x, int * y, int * channels_in_file, int desired_channels);
 extern void stbi_image_free(void * retval_from_stbi_load);
 

@@ -16,7 +16,7 @@ import { cstr, libraryFile, once, pointerOf, slot, soxrDir, soxrLibraryPath } fr
 import type { Pcm } from "./wav";
 import { isAborted } from "./worker-rpc";
 
-/** The major version of the C API these declarations were written against (`audiocpp.h`, 0.4). */
+/** The major version of the C API these declarations were written against (`audiocpp.h`, 0.6). */
 const ABI_MAJOR = 0;
 
 export const libraryPath = (dir: string) => libraryFile(dir, "audiocpp");

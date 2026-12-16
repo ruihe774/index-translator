@@ -359,7 +359,7 @@ export class Model {
 
   /**
    * The prompt for a user message of `content` followed by the image in `file` (a PNG; anything
-   * else stb_image reads would do). The image is decoded and scaled to what the encoder takes here;
+   * else libmtmd's decoder reads would do). The image is decoded and scaled to what the encoder takes here;
    * encoding it is left to `evalChunk`. The first call loads the encoder. Throws ImageError when the
    * file is not an image or the model takes none.
    */
