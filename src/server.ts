@@ -4,6 +4,7 @@ import { startApp } from "./app";
 import { helpText, loadConfig } from "./config";
 import { openBrowser } from "./open-browser";
 import { preflight } from "./preflight";
+import { runtimeWarning } from "./runtime";
 
 const args = Bun.argv.slice(2);
 if (args.includes("--help") || args.includes("-h")) {
@@ -11,6 +12,10 @@ if (args.includes("--help") || args.includes("-h")) {
   process.exit(0);
 }
 const cfg = loadConfig(Bun.env, args);
+const runtime = runtimeWarning(Bun.version);
+if (runtime) {
+  console.error(`[server] warning: ${runtime}`);
+}
 const problem = preflight(cfg);
 if (problem) {
   console.error(`[server] cannot start. ${problem}`);
