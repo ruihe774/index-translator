@@ -88,9 +88,9 @@ export const LIBRARIES: Library[] = [
   },
   {
     dir: "temml",
-    version: "0.14.0",
-    url: "https://registry.npmjs.org/temml/-/temml-0.14.0.tgz",
-    sha256: "6be7cc75cd61af39a98fd1d88146732818b042ae665963cf0473b44a44b090e2",
+    version: "0.14.1",
+    url: "https://registry.npmjs.org/temml/-/temml-0.14.1.tgz",
+    sha256: "c0ea64c5f21701093916540b1fc15c0df69a5e980d5113cc3fa81e141ba1f59b",
     // The ES module build (it has mhchem's \ce and the physics package's macros built in; the
     // browser build has not) and the stylesheet for Noto Sans Math, which names the font beside
     // itself. The other stylesheets are for fonts not fetched here.
