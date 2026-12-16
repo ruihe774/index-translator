@@ -4,17 +4,17 @@
   "license": "Unlicense",
   "type": "module",
   "scripts": {
-    "dev": "OPEN_BROWSER=0 DEV_RELOAD=1 ALLOWED_WEBPAGE_DOMAINS='*' bun --watch src/server.ts",
-    "test": "bun test",
-    "test:coverage": "bun test --coverage --coverage-reporter=text --coverage-reporter=lcov --coverage-dir=coverage/unit",
+    "dev": "OPEN_BROWSER=0 DEV_RELOAD=1 ALLOWED_WEBPAGE_DOMAINS='*' node_modules/.bin/bun --watch src/server.ts",
+    "test": "node_modules/.bin/bun test",
+    "test:coverage": "node_modules/.bin/bun test --coverage --coverage-reporter=text --coverage-reporter=lcov --coverage-dir=coverage/unit",
     "e2e": "playwright test -c e2e/playwright.config.ts",
     "e2e:chromium": "playwright test -c e2e/playwright.config.ts --project=chromium",
     "e2e:firefox": "playwright test -c e2e/playwright.config.ts --project=firefox",
     "e2e:webkit": "playwright test -c e2e/playwright.config.ts --project=webkit",
-    "e2e:perf": "bun e2e/perf/run.ts",
+    "e2e:perf": "node_modules/.bin/bun e2e/perf/run.ts",
     "e2e:coverage": "E2E_COVERAGE=1 playwright test -c e2e/playwright.config.ts --project=chromium",
-    "lint:css": "bun scripts/lint_css.ts",
-    "lint:es": "bun scripts/lint_es.ts",
+    "lint:css": "node_modules/.bin/bun scripts/lint_css.ts",
+    "lint:es": "node_modules/.bin/bun scripts/lint_es.ts",
     "lint:ts": "bun lint -f agent",
     "format:write": "bun fmt",
     "format:check": "bun fmt --check",
@@ -27,8 +27,9 @@
     "@axe-core/playwright": "^4.13",
     "@mdn/browser-compat-data": "^8.1",
     "@playwright/test": "~1.64",
-    "@types/bun": "https://gitpkg.vercel.app/oven-sh/bun/packages/bun-types?1b19bb0894494de91ff8dc35da99f5fe0384f161",
+    "@types/bun": "1.4.4",
     "browserslist": "^4.29",
+    "bun": "1.4.4",
     "doiuse": "^6.0",
     "eslint": "^10.6",
     "eslint-plugin-browser-compat": "^0.1",
@@ -38,5 +39,8 @@
     "postcss": "^8.5",
     "stylelint": "^17.16",
     "stylelint-config-recommended": "^18.0"
+  },
+  "patchedDependencies": {
+    "bun-types@1.4.4": "patches/bun-types@1.4.4.patch"
   }
 }
