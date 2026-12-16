@@ -14,10 +14,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Runs the checks and the build scripts. `bun lint` (builtin linter and type checker) needs the builtins that only
-  # canary has. Canary builds are published only under the moving `canary` release (a versioned canary tag 404s), so
-  # this cannot be pinned. The Bun that gets packed is another one: a minimal build from a pinned commit (`bun` and
-  # `bun-windows` below, scripts/build_bun.ts).
+  # Runs the dev tools (`bun lint`, `bun fmt`: builtin linter, type checker and formatter, which only 1.5.0 and canary
+  # have) and the build scripts. Canary builds are published only under the moving `canary` release (a versioned
+  # canary tag 404s), so this cannot be pinned. The server and the tests run on the `bun` devDependency (1.4.4,
+  # `node_modules/.bin/bun`, after `bun install`): `bun run test`, not a bare `bun test`. The Bun that gets packed is
+  # another one: a minimal build from a pinned commit (`bun` and `bun-windows` below, scripts/build_bun.ts).
   BUN_VERSION: canary
 
 jobs:
@@ -456,7 +457,7 @@ jobs:
         run: bun run lint:ts
 
       - name: Unit and API integration tests
-        run: bun test
+        run: bun run test
 
   engines-windows:
     name: Engines (Windows)
@@ -475,6 +476,10 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
           no-cache: true
+
+      # The engines are checked on the pinned runtime (the `bun` devDependency), not on the canary of the scripts.
+      - name: Install the pinned runtime
+        run: bun install --frozen-lockfile
 
       # Git, CMake and Ninja are on the runner image.
       - name: Install the Vulkan SDK
@@ -541,7 +546,7 @@ jobs:
       - name: Check that audio.cpp's lookup of soxr.dll finds ours
         shell: bash
         run: |
-          bun -e '
+          node_modules/.bin/bun -e '
             import { dlopen } from "bun:ffi";
             import { resolve } from "node:path";
             import { libraryVersion } from "./src/audiocpp-ffi";
@@ -567,7 +572,7 @@ jobs:
       - name: Check that the engines open and the server stops with a reason
         shell: bash
         run: |
-          bun -e "import { libraryVersion } from './src/audiocpp-ffi'; console.log(libraryVersion('vendor/audio.cpp'))"
+          node_modules/.bin/bun -e "import { libraryVersion } from './src/audiocpp-ffi'; console.log(libraryVersion('vendor/audio.cpp'))"
           expect() { # <words the output must contain> <command...>
             local want=$1 out code=0
             shift
@@ -575,8 +580,8 @@ jobs:
             printf '%s\n(exit code %s)\n\n' "$out" "$code"
             [ "$code" -eq 1 ] && grep -qF -- "$want" <<<"$out"
           }
-          expect "GPU_LAYERS=0" bun src/server.ts --open-browser 0
-          expect "The model index-translate-9b is not in" bun src/server.ts --open-browser 0 --gpu-layers 0
+          expect "GPU_LAYERS=0" node_modules/.bin/bun src/server.ts --open-browser 0
+          expect "The model index-translate-9b is not in" node_modules/.bin/bun src/server.ts --open-browser 0 --gpu-layers 0
 
       - uses: actions/upload-artifact@v7
         with:
