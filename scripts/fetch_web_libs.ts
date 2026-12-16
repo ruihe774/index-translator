@@ -129,7 +129,7 @@ export interface FileLibrary {
   files: PinnedFile[];
 }
 
-const UNDOC_COMMIT = "fd858f6fa6e1717059085740b73abda4ef4c1734";
+const UNDOC_COMMIT = "f381a29e2ec8bfbeafd39244b0cccedcde4f193c";
 const UNDOC_RAW = `https://raw.githubusercontent.com/ruihe774/index-translator/${UNDOC_COMMIT}`;
 const PDF_INSPECTOR_COMMIT = "6e321ee3f2a84bcd9ee8c77ae8aa772747483681";
 const PDF_INSPECTOR_RAW = `https://raw.githubusercontent.com/ruihe774/index-translator/${PDF_INSPECTOR_COMMIT}`;
@@ -178,7 +178,7 @@ export const FILE_LIBRARIES: FileLibrary[] = [
       {
         to: "undoc_wasm_bg.wasm",
         url: `${UNDOC_RAW}/undoc_wasm_bg.wasm`,
-        sha256: "6f0b8cc0e5510da8d2dcedfaf6863cab747877230ad89c20132debcdfae9e6e9",
+        sha256: "74e32f1a96c19dcb272757c857a95c74c150b3649e4300e9fd8748c1e100e15b",
       },
       {
         to: "LICENSE",
