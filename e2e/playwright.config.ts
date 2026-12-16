@@ -17,12 +17,15 @@ const WORKERS = Number(process.env.E2E_WORKERS ?? Math.min(6, Math.max(1, Math.f
 const executablePath = process.env.CHROMIUM_PATH || undefined;
 
 // `bun run e2e:coverage` (`E2E_COVERAGE=1`): the page's coverage is collected by `fixtures.ts`, the server's by
-// running each mock server under `bun test --coverage` (`e2e/coverage.ts`).
+// running each mock server under `bun test --coverage` (`e2e/coverage.ts`). The mock server is the real app (routes,
+// the transpiler that serves `public/*.ts`, `Bun.serve`) on mock engines, so it runs on the pinned runtime, not the
+// system `bun` (a bare `bun` in a script is the system one; Playwright itself runs on node).
+const BUN = "node_modules/.bin/bun";
 const server = (i: number) =>
   COVERAGE
     ? // `exec`: the signal that stops the server must reach `bun test`, not the shell around it.
-      `exec bun test --coverage --coverage-reporter=lcov --coverage-dir=coverage/e2e-server/${i} ./e2e/mock-server.coverage.test.ts`
-    : "bun e2e/mock-server.ts";
+      `exec ${BUN} test --coverage --coverage-reporter=lcov --coverage-dir=coverage/e2e-server/${i} ./e2e/mock-server.coverage.test.ts`
+    : `${BUN} e2e/mock-server.ts`;
 
 export default defineConfig({
   ...(COVERAGE && {

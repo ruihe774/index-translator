@@ -77,7 +77,7 @@ const runs: Run[] = [
   },
 ];
 
-const app = Bun.spawn(["bun", "e2e/mock-server.ts"], {
+const app = Bun.spawn([process.execPath, "e2e/mock-server.ts"], {
   cwd: root,
   env: { ...process.env, E2E_PORT: String(port), E2E_CONTROL_PORT: String(port + 1) },
   stdout: "ignore",

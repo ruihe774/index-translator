@@ -68,7 +68,7 @@ if (!existsSync(join(root, "public", "vendor", "pdfjs"))) {
 }
 
 const scratch = mkdtempSync(join(tmpdir(), "perf-"));
-const app = Bun.spawn(["bun", "e2e/mock-server.ts"], {
+const app = Bun.spawn([process.execPath, "e2e/mock-server.ts"], {
   cwd: root,
   env: { ...process.env, E2E_PORT: String(PORT), E2E_CONTROL_PORT: String(PORT + 100) },
   stdout: "ignore",
