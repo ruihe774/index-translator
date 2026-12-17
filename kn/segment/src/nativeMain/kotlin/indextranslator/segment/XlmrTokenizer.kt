@@ -14,17 +14,14 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.descriptors.StructureKind
-import kotlinx.serialization.descriptors.buildSerialDescriptor
-import kotlinx.serialization.encoding.CompositeDecoder
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
-import kotlinx.serialization.encoding.decodeStructure
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonPrimitive
 
 /** Logits of a batch: `ids` and `mask` are `rows x width`, row-major; one logit per token comes back. */
 internal fun interface RunModel {
@@ -33,27 +30,16 @@ internal fun interface RunModel {
 
 /** One `[piece, score]` of the vocabulary. */
 @Serializable(with = VocabEntrySerializer::class)
-internal class VocabEntry(val piece: String, val score: Double) {
-    operator fun component1() = piece
-    operator fun component2() = score
-}
+internal data class VocabEntry(val piece: String, val score: Double)
 
+/** Reads the pair as a JSON array: the format has no other shape for a tuple. */
 internal object VocabEntrySerializer : KSerializer<VocabEntry> {
-    @OptIn(InternalSerializationApi::class, ExperimentalSerializationApi::class)
-    override val descriptor: SerialDescriptor = buildSerialDescriptor("VocabEntry", StructureKind.LIST)
+    override val descriptor: SerialDescriptor = JsonArray.serializer().descriptor
 
-    override fun deserialize(decoder: Decoder): VocabEntry = decoder.decodeStructure(descriptor) {
-        var piece = ""
-        var score = 0.0
-        while (true) {
-            when (val index = decodeElementIndex(descriptor)) {
-                0 -> piece = decodeStringElement(descriptor, 0)
-                1 -> score = decodeDoubleElement(descriptor, 1)
-                CompositeDecoder.DECODE_DONE -> break
-                else -> error("unexpected vocabulary entry element $index")
-            }
-        }
-        VocabEntry(piece, score)
+    override fun deserialize(decoder: Decoder): VocabEntry {
+        val pair = decoder.decodeSerializableValue(JsonArray.serializer())
+        require(pair.size == 2) { "a vocabulary entry is [piece, score], got ${pair.size} elements" }
+        return VocabEntry(pair[0].jsonPrimitive.content, pair[1].jsonPrimitive.double)
     }
 
     override fun serialize(encoder: Encoder, value: VocabEntry) = throw UnsupportedOperationException()
@@ -106,10 +92,7 @@ private fun isSpaceLike(cp: Int) = cp == 0x09 || cp == 0x0A || cp == 0x0C || cp 
     cp == 0x3000 || cp == 0xFEFF || cp == 0xFFFD
 
 /** Token ids of a text without special tokens, and where each token's span ends (UTF-16 units). */
-internal class Encoded(val ids: IntArray, val ends: IntArray) {
-    operator fun component1() = ids
-    operator fun component2() = ends
-}
+internal data class Encoded(val ids: IntArray, val ends: IntArray)
 
 internal class XlmrTokenizer(json: TokenizerJson) {
     private val ids = HashMap<String, Int>()
@@ -141,40 +124,54 @@ internal class XlmrTokenizer(json: TokenizerJson) {
 
     fun encode(text: String): Encoded {
         // Normalized code points, each with the end of the original text it came from.
-        val chars = ArrayList<Int>()
-        val from = ArrayList<Int>()
+        val chars = IntBuilder()
+        val from = IntBuilder()
         val all = text.codePoints()
         var at = 0
         var i = 0
         while (i < all.size) {
+            val first = all[i]
             // A code point and the combining marks after it, normalized together so NFKC can compose them
             var end = i + 1
             while (end < all.size && all[end] in Unicode.mark) end++
-            val kept = ArrayList<Int>()
-            val keptEnds = ArrayList<Int>()
+            if (end == i + 1 && first < 0x80) {
+                // NFKC of ASCII is ASCII, so a lone ASCII character needs no normalizing
+                at++
+                if (!isControl(first)) {
+                    chars.add(if (isSpaceLike(first)) ' '.code else first)
+                    from.add(at)
+                }
+                i = end
+                continue
+            }
+            val kept = IntArray(end - i)
+            val keptEnds = IntArray(end - i)
+            var count = 0
             for (k in i until end) {
                 at += units(all[k])
                 if (!isControl(all[k])) {
-                    kept += if (isSpaceLike(all[k])) ' '.code else all[k]
-                    keptEnds += at
+                    kept[count] = if (isSpaceLike(all[k])) ' '.code else all[k]
+                    keptEnds[count++] = at
                 }
             }
-            val cluster = kept.toIntArray()
+            val cluster = kept.copyOf(count)
             val normalized = if (0xFF5E in cluster) cluster else Nfkc.normalize(cluster)
             if (normalized.contentEquals(cluster)) {
                 // Each character keeps its own end: a token may end between a letter and its mark (Arabic vowels).
-                chars += kept
-                from += keptEnds
+                for (k in 0 until count) {
+                    chars.add(kept[k])
+                    from.add(keptEnds[k])
+                }
             } else {
                 for (c in normalized) {
-                    chars += c
-                    from += at
+                    chars.add(c)
+                    from.add(at)
                 }
             }
             i = end
         }
-        val outIds = ArrayList<Int>()
-        val outEnds = ArrayList<Int>()
+        val outIds = IntBuilder()
+        val outEnds = IntBuilder()
         var k = 0
         while (k < chars.size) {
             if (chars[k] in Unicode.space) {
@@ -187,8 +184,8 @@ internal class XlmrTokenizer(json: TokenizerJson) {
             val word = IntArray(j - k + 1) { if (it == 0) SPACE else chars[k + it - 1] }
             val wordEnds = IntArray(j - k + 1) { if (it == 0) from[k] else from[k + it - 1] }
             for (piece in viterbi(word)) {
-                outIds += piece.id
-                outEnds += wordEnds[piece.end - 1]
+                outIds.add(piece.id)
+                outEnds.add(wordEnds[piece.end - 1])
             }
             k = j
         }
@@ -241,6 +238,22 @@ internal class XlmrTokenizer(json: TokenizerJson) {
         }
         return out
     }
+}
+
+/** A growing list of ints, unboxed. */
+private class IntBuilder {
+    private var data = IntArray(64)
+    var size = 0
+        private set
+
+    fun add(value: Int) {
+        if (size == data.size) data = data.copyOf(size * 2)
+        data[size++] = value
+    }
+
+    operator fun get(index: Int): Int = data[index]
+
+    fun toIntArray(): IntArray = data.copyOf(size)
 }
 
 private class Window(val text: Int, val start: Int, val end: Int)
@@ -309,17 +322,10 @@ internal fun findBoundaries(
 /** Number(x.toPrecision(3)) for a probability: 0 < x <= 1. */
 internal fun toPrecision3(x: Double): Double {
     if (x <= 0.0 || !x.isFinite()) return x
-    // k: the power of ten that brings x into [100, 1000)
-    var k = 0
+    // The power of ten that brings x into [100, 1000)
     var power = 1.0
-    while (x * power < 100) {
-        power *= 10
-        k++
-    }
-    while (x * power >= 1000) {
-        power /= 10
-        k--
-    }
+    while (x * power < 100) power *= 10
+    while (x * power >= 1000) power /= 10
     // Half up on the exact scaled value, as toPrecision rounds
     return floor(x * power + 0.5) / power
 }

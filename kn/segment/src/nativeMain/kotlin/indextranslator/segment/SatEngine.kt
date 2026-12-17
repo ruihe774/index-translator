@@ -26,8 +26,10 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
+import platform.posix.EINTR
 import platform.posix.O_RDONLY
 import platform.posix.close
+import platform.posix.errno
 import platform.posix.fstat
 import platform.posix.open
 import platform.posix.pread
@@ -111,6 +113,7 @@ internal class SatEngine private constructor(private var handle: CPointer<sat_en
             var done = 0L
             while (done < bytes) {
                 val n = pread(fd, into + done, (bytes - done).convert(), position + done)
+                if (n < 0L && errno == EINTR) continue
                 check(n > 0) { "the model file ended early" }
                 done += n
             }

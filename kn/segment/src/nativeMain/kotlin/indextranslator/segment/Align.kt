@@ -95,10 +95,10 @@ private fun opening(text: String, n: Int): String {
 private fun words(text: String): List<String> {
     val cps = text.codePoints()
     val out = ArrayList<String>()
+    val latinOrNumber = { cp: Int -> cp in Unicode.latin || cp in Unicode.number }
+    val otherLetter = { cp: Int -> cp in Unicode.letter && cp !in Unicode.latin }
     var i = 0
     while (i < cps.size) {
-        val latinOrNumber = { cp: Int -> cp in Unicode.latin || cp in Unicode.number }
-        val otherLetter = { cp: Int -> cp in Unicode.letter && cp !in Unicode.latin }
         val kind = when {
             latinOrNumber(cps[i]) -> latinOrNumber
             otherLetter(cps[i]) -> otherLetter

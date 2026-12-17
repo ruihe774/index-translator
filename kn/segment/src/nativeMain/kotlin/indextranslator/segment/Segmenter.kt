@@ -90,7 +90,8 @@ class ModelSlot internal constructor(
     private val config: Config,
     private val scope: CoroutineScope,
     private val worker: SegmentWorker,
-) : SynchronizedObject() {
+) {
+    private val lock = SynchronizedObject()
     private var loaded = false
     private var loading: Deferred<Unit>? = null
     private var failure: String? = null
@@ -114,7 +115,7 @@ class ModelSlot internal constructor(
     val state: FeatureStatus
         get() = when {
             missing() != null -> FeatureStatus.Unavailable
-            else -> synchronized(this) {
+            else -> synchronized(lock) {
                 when {
                     loaded -> FeatureStatus.Ready
                     loading != null -> FeatureStatus.Starting
@@ -125,7 +126,7 @@ class ModelSlot internal constructor(
         }
 
     val error: String?
-        get() = missing() ?: synchronized(this) { if (loaded || loading != null) null else failure }
+        get() = missing() ?: synchronized(lock) { if (loaded || loading != null) null else failure }
 
     /**
      * Runs one request of the model once it is loaded. A cancelled request stops at its next batch (`block` checks);
@@ -154,11 +155,11 @@ class ModelSlot internal constructor(
     }
 
     private suspend fun ready() {
-        val load = synchronized(this) {
+        val load = synchronized(lock) {
             if (loaded) return
             loading ?: scope.async { load() }.also { started ->
                 loading = started
-                started.invokeOnCompletion { synchronized(this) { if (loading === started) loading = null } }
+                started.invokeOnCompletion { synchronized(lock) { if (loading === started) loading = null } }
             }
         }
         load.await()
@@ -166,7 +167,7 @@ class ModelSlot internal constructor(
 
     /** Loads the model on the thread; the request that asked may be gone by the end, the load goes on. */
     private suspend fun load() {
-        unloading?.join()
+        synchronized(lock) { unloading }?.join()
         val started = TimeSource.Monotonic.markNow()
         val threads = inferenceThreads(config.segmentThreads)
         try {
@@ -175,11 +176,11 @@ class ModelSlot internal constructor(
             throw e
         } catch (e: Throwable) {
             val message = "the ${model.label} model could not be loaded: ${e.message}"
-            synchronized(this) { failure = message }
+            synchronized(lock) { failure = message }
             log("segment", message)
             throw SegmentException(message, e)
         }
-        synchronized(this) {
+        synchronized(lock) {
             loaded = true
             failure = null
             // The request that asked may have left during the load, and nothing else would start the idle timer
@@ -188,12 +189,12 @@ class ModelSlot internal constructor(
         log("segment", "${model.label} model ready (${started.elapsedNow().inWholeMilliseconds} ms, $threads threads)")
     }
 
-    private fun hold() = synchronized(this) {
+    private fun hold() = synchronized(lock) {
         idle?.cancel()
         pending++
     }
 
-    private fun release() = synchronized(this) {
+    private fun release() = synchronized(lock) {
         pending--
         unloadWhenIdle()
     }
@@ -206,7 +207,7 @@ class ModelSlot internal constructor(
         idle = scope.launch {
             delay(seconds.seconds)
             val unload = coroutineContext.job
-            synchronized(this@ModelSlot) {
+            synchronized(lock) {
                 if (pending > 0 || !loaded) return@launch
                 // A request that arrives from here on loads the model again, after the thread has freed it
                 loaded = false
@@ -219,16 +220,16 @@ class ModelSlot internal constructor(
                 throw e
             } catch (e: Throwable) {
                 val message = "the ${model.label} model could not be unloaded: ${e.message}"
-                synchronized(this@ModelSlot) { failure = message }
+                synchronized(lock) { failure = message }
                 log("segment", message)
             } finally {
-                synchronized(this@ModelSlot) { if (unloading === unload) unloading = null }
+                synchronized(lock) { if (unloading === unload) unloading = null }
             }
         }
     }
 
     /** The thread was stopped, and the model with it. */
-    internal fun stopped() = synchronized(this) {
+    internal fun stopped() = synchronized(lock) {
         idle?.cancel()
         loaded = false
     }
@@ -256,6 +257,8 @@ class Segmenter(config: Config, scope: CoroutineScope) {
             for (model in SegmentModel.entries) {
                 try {
                     worker.unload(model)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: Exception) {
                     // The thread ends with the process anyway
                 }

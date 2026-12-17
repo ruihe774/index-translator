@@ -12,6 +12,8 @@ import indextranslator.api.AlignedPair
 import indextranslator.api.SegmentedText
 import indextranslator.core.Config
 import kotlin.concurrent.Volatile
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -39,7 +41,7 @@ private fun readBytes(path: Path): ByteArray = SystemFileSystem.source(path).buf
 
 internal class SegmentWorker {
     private var thread: CloseableCoroutineDispatcher? = null
-    private val threadLock = kotlinx.atomicfu.locks.SynchronizedObject()
+    private val threadLock = SynchronizedObject()
 
     @Volatile
     var started = false
@@ -51,7 +53,7 @@ internal class SegmentWorker {
 
     /** The thread, started by the first request. */
     @OptIn(DelicateCoroutinesApi::class)
-    private fun dispatcher(): CoroutineDispatcher = kotlinx.atomicfu.locks.synchronized(threadLock) {
+    private fun dispatcher(): CoroutineDispatcher = synchronized(threadLock) {
         thread ?: newSingleThreadContext("segment").also {
             thread = it
             started = true
@@ -59,7 +61,7 @@ internal class SegmentWorker {
     }
 
     fun close() {
-        kotlinx.atomicfu.locks.synchronized(threadLock) {
+        synchronized(threadLock) {
             thread?.close()
             thread = null
             started = false
@@ -99,9 +101,9 @@ internal class SegmentWorker {
     }
 
     suspend fun segment(texts: List<String>, minProbability: Double): List<SegmentedText> = withContext(dispatcher()) {
-        val (engine, tokenizer) = checkNotNull(sat) { "the segmentation model is not loaded" }.let { it.engine to it.tokenizer }
+        val loaded = checkNotNull(sat) { "the segmentation model is not loaded" }
         val context = currentCoroutineContext()
-        findBoundaries(tokenizer, texts, engine, minProbability) { context.ensureActive() }
+        findBoundaries(loaded.tokenizer, texts, loaded.engine, minProbability) { context.ensureActive() }
     }
 
     suspend fun align(unit: AlignUnit, source: List<String>, target: List<String>): List<AlignedPair> =
@@ -109,8 +111,8 @@ internal class SegmentWorker {
             val loaded = checkNotNull(labse) { "the alignment model is not loaded" }
             val context = currentCoroutineContext()
             // A paragraph is read by its opening and weighed by its whole length.
-            val read = if (unit == AlignUnit.Paragraphs) openings(source, target).let { it.source to it.target } else source to target
-            val embeddings = embed(loaded.tokenizer, loaded.dense, read.first + read.second, loaded.encoder) { context.ensureActive() }
+            val read = if (unit == AlignUnit.Paragraphs) openings(source, target) else Openings(source, target)
+            val embeddings = embed(loaded.tokenizer, loaded.dense, read.source + read.target, loaded.encoder) { context.ensureActive() }
             val lengths = if (unit == AlignUnit.Paragraphs) {
                 translatedLengths(source, target)
             } else {
