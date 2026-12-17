@@ -75,6 +75,9 @@ await mkdir(dest, { recursive: true });
 const file = targetLibraryName(triple, "soxr", 0);
 const built = windowsTarget(triple) ? join(build, "bin", "libsoxr.dll") : join(build, "src", file);
 await cp(built, join(dest, file), { dereference: true });
+// The public header, for the Kotlin/Native port's cinterop (kn/)
+await mkdir(join(dest, "include"), { recursive: true });
+await cp(join(source, "src", "soxr.h"), join(dest, "include", "soxr.h"));
 await cp(join(source, "LICENCE"), join(dest, "LICENCE"));
 await cp(join(source, "COPYING.LGPL"), join(dest, "COPYING.LGPL"));
 await copyRuntimeLicenses(triple, dest);

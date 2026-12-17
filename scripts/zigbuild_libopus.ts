@@ -80,6 +80,11 @@ await mkdir(dest, { recursive: true });
 const file = targetLibraryName(triple, "opus", 0);
 const built = windowsTarget(triple) ? join(build, "libopus.dll") : join(build, file);
 await cp(built, join(dest, file), { dereference: true });
+// The public headers, for the Kotlin/Native port's cinterop (kn/)
+await mkdir(join(dest, "include"), { recursive: true });
+for (const name of ["opus.h", "opus_defines.h", "opus_types.h"]) {
+  await cp(join(source, "include", name), join(dest, "include", name));
+}
 await cp(join(source, "COPYING"), join(dest, "COPYING"));
 await copyRuntimeLicenses(triple, dest);
 await Bun.write(join(dest, "VERSION"), `${VERSION}\n`);

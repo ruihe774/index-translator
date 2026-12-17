@@ -14,7 +14,7 @@
 // ggml is linked in statically and only the audiocpp_* functions are exported:
 // audio.cpp's ggml is a fork that shares its library name with llama.cpp's.
 
-import { cp, mkdir, rm, rmdir } from "node:fs/promises";
+import { cp, mkdir, rm, rmdir, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { $ } from "bun";
@@ -88,6 +88,11 @@ await mkdir(join(dest, "include"), { recursive: true });
 // libaudiocpp.dll; the bindings open audiocpp.dll.
 const built = windows ? join(build, "bin", "libaudiocpp.dll") : libraryPath(join(build, "bin"));
 await cp(built, libraryPath(dest), { dereference: true });
+// The library's SONAME is libaudiocpp.so.0: a program linked against it at build time (the Kotlin/Native port, kn/)
+// asks the loader for that name.
+if (!windows) {
+  await symlink("libaudiocpp.so", join(dest, "libaudiocpp.so.0"));
+}
 await cp(join(source, "include", "audiocpp.h"), join(dest, "include", "audiocpp.h"));
 await cp(join(source, "LICENSE"), join(dest, "LICENSE"));
 await cp(join(source, "external", "ggml", "LICENSE"), join(dest, "LICENSE.ggml"));

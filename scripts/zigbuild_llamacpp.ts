@@ -33,8 +33,13 @@ const TAG = "v1.2.0";
 /** The commit of the tag. It is fetched by this id, so the source is what was reviewed even if the tag moves. */
 const COMMIT = "7b923e60af99239b876f33c192b736623ab573cf";
 const REPO = "https://github.com/ggml-org/llama.cpp.git";
-/** What the library exports: the calls the bindings make. ggml and the C++ runtime stay inside. */
-const EXPORTS = ["llama_*", "mtmd_*", "shim_*"];
+/**
+ * What the library exports: the calls the bindings make. ggml_backend_* is the device registry, which the Kotlin/Native
+ * port (kn/) calls itself instead of through the shim; the rest of ggml and the C++ runtime stay inside.
+ */
+const EXPORTS = ["llama_*", "mtmd_*", "shim_*", "ggml_backend_*"];
+/** The public headers installed in include/, for the Kotlin/Native port's cinterop (llama.h includes ggml's). */
+const HEADERS = ["include", "ggml/include"];
 
 const { flags, triple } = await parseOptions(["--keep", "--shim"]);
 const keep = flags.has("--keep");
@@ -211,6 +216,14 @@ try {
 } catch (e) {
   console.error(`the build failed; if a tool or a header is missing, ${ZIG_TOOLS_HINT}`);
   throw e;
+}
+await mkdir(join(stage, "include"), { recursive: true });
+for (const dir of HEADERS) {
+  for (const name of await readdir(join(source, dir))) {
+    if (name.endsWith(".h")) {
+      await cp(join(source, dir, name), join(stage, "include", name));
+    }
+  }
 }
 await cp(join(source, "LICENSE"), join(stage, "LICENSE"));
 await copyRuntimeLicenses(triple, stage);
