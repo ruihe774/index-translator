@@ -12,6 +12,7 @@ import indextranslator.api.TokenizeResponse
 import indextranslator.api.TranslateResponse
 import indextranslator.api.Usage
 import indextranslator.core.ApiException
+import indextranslator.core.Cancelled
 import indextranslator.core.CONTEXT_MARGIN
 import indextranslator.core.Config
 import indextranslator.core.Line
@@ -36,8 +37,27 @@ sealed interface RunEvent {
     data class Done(val finishReason: FinishReason, val usage: Usage, val timings: Timings) : RunEvent
 }
 
-/** What a prompt of `promptTokens` leaves of the context window for the translation. */
-private fun Config.budget(promptTokens: Int): Int = maxOf(0, ctxSize - promptTokens - CONTEXT_MARGIN)
+/** What a prompt of `promptTokens` leaves of a `ctxSize`-token context window for the translation. */
+internal fun contextBudget(ctxSize: Int, promptTokens: Int): Int = maxOf(0, ctxSize - promptTokens - CONTEXT_MARGIN)
+
+private fun Config.budget(promptTokens: Int): Int = contextBudget(ctxSize, promptTokens)
+
+/**
+ * The output cap: `requested` (`max_output_tokens`) when given, else 4 times the prompt plus 512 (a translation is
+ * rarely several times longer than its source, while a model stuck in a loop fills whatever it is given), never more
+ * than `available`, what the context has left.
+ */
+internal fun outputCap(promptTokens: Int, requested: Long?, available: Int): Int {
+    val fallback = promptTokens.toLong() * DEFAULT_OUTPUT_RATIO + DEFAULT_OUTPUT_FLOOR
+    return minOf(requested ?: fallback, available.toLong()).toInt()
+}
+
+/** The engine's last event as the run's: the queue time joins the timings, and the prompt count is filled in when the engine gave none. */
+private fun GenerationEvent.Done.toRunEvent(queueMs: Long, promptTokens: Int) = RunEvent.Done(
+    finishReason,
+    if (usage.promptTokens != 0) usage else usage.copy(promptTokens = promptTokens),
+    Timings(queueMs, timings.promptMs, timings.generationMs, timings.tokensPerSecond),
+)
 
 internal class Translator(
     private val config: Config,
@@ -68,10 +88,7 @@ internal class Translator(
                 ErrorDetails(promptTokens = promptTokens, contextTokens = config.ctxSize),
             )
         }
-        // A translation is rarely several times longer than its source, while a model stuck in a loop will fill
-        // whatever it is given; the default leaves room for the former only.
-        val fallback = promptTokens.toLong() * DEFAULT_OUTPUT_RATIO + DEFAULT_OUTPUT_FLOOR
-        return Budget(prompt, promptTokens, minOf(request.maxOutputTokens ?: fallback, available.toLong()).toInt())
+        return Budget(prompt, promptTokens, outputCap(promptTokens, request.maxOutputTokens, available))
     }
 
     /**
@@ -93,14 +110,7 @@ internal class Translator(
                 is GenerationEvent.Delta -> cleaner.push(event.text).takeIf { it.isNotEmpty() }?.let { emit(RunEvent.Delta(it)) }
                 is GenerationEvent.Done -> {
                     cleaner.flush().takeIf { it.isNotEmpty() }?.let { emit(RunEvent.Delta(it)) }
-                    val usage = if (event.usage.promptTokens != 0) event.usage else event.usage.copy(promptTokens = budget.promptTokens)
-                    emit(
-                        RunEvent.Done(
-                            event.finishReason,
-                            usage,
-                            Timings(queueMs, event.timings.promptMs, event.timings.generationMs, event.timings.tokensPerSecond),
-                        ),
-                    )
+                    emit(event.toRunEvent(queueMs, budget.promptTokens))
                 }
             }
         }
@@ -119,7 +129,7 @@ internal class Translator(
                     is RunEvent.Start -> Unit
                 }
             }
-            val result = done ?: throw indextranslator.core.Cancelled()
+            val result = done ?: throw Cancelled()
             TranslateResponse(translation.toString(), result.finishReason, request.model.id, result.usage, result.timings)
         }
 

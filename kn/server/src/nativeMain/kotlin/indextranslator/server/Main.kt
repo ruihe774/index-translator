@@ -5,7 +5,7 @@ import indextranslator.core.ConfigException
 import indextranslator.core.exists
 import indextranslator.core.log
 import indextranslator.server.translation.Models
-import indextranslator.server.translation.TranslationFeature
+import indextranslator.server.translation.preflight
 import io.ktor.server.application.ApplicationStarted
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
@@ -28,7 +28,7 @@ fun main(args: Array<String>) {
         log("server", "cannot start. DEFAULT_MODEL \"${config.defaultModel}\" is not a known model")
         exitProcess(1)
     }
-    TranslationFeature.preflight(config)?.let { problem ->
+    preflight(config)?.let { problem ->
         log("server", "cannot start. $problem")
         exitProcess(1)
     }

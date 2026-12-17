@@ -92,4 +92,10 @@ internal class ModelHost(
         state = State.Stopped
         engine.unload()
     }
+
+    /** Ends the engine for good: the state is `Stopped`, and a later `load` fails as the engine says. */
+    suspend fun shutdown() = swap.withLock {
+        state = State.Stopped
+        engine.shutdown()
+    }
 }

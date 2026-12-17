@@ -32,7 +32,7 @@ sealed interface GenerationEvent {
 }
 
 @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
-class LlamaEngine : AutoCloseable {
+class LlamaEngine {
     private val thread: CloseableCoroutineDispatcher = newSingleThreadContext("llama")
 
     /** The loaded model; only touched on [thread]. */
@@ -41,12 +41,22 @@ class LlamaEngine : AutoCloseable {
     /** Loads, unloads and generations run one after another, in arrival order; token counts and memory readings do not wait. */
     private val exclusive = Mutex()
 
+    /** Set by [shutdown] at its start: a running generation stops at its next decode. */
     @kotlin.concurrent.Volatile
     private var closing = false
+
+    /** Set once the model is freed, before the thread ends: every call after it fails cleanly. */
+    @kotlin.concurrent.Volatile
+    private var stopped = false
+
+    private fun ensureRunning() {
+        if (stopped) throw EngineException("the engine has been shut down")
+    }
 
     /** Frees the loaded model, if any, and loads another. A failure leaves none loaded. */
     suspend fun load(options: ModelOptions) {
         exclusive.withLock {
+            ensureRunning()
             withContext(thread) {
                 model?.close()
                 model = null
@@ -57,6 +67,7 @@ class LlamaEngine : AutoCloseable {
 
     suspend fun unload() {
         exclusive.withLock {
+            if (stopped) return // nothing is loaded any more
             withContext(thread) {
                 model?.close()
                 model = null
@@ -68,9 +79,14 @@ class LlamaEngine : AutoCloseable {
      * Tokens a user message with this content occupies in the context, chat template included. Answered between the
      * decodes of a running generation, not after it.
      */
-    suspend fun countTokens(content: String): Int = withContext(thread) {
+    suspend fun countTokens(content: String): Int {
+        ensureRunning()
+        return withContext(thread) { countOnThread(content) }
+    }
+
+    private fun countOnThread(content: String): Int {
         val loaded = model ?: throw EngineException("the model is not loaded")
-        try {
+        return try {
             loaded.tokenize(content).size
         } catch (e: IllegalStateException) {
             throw EngineException(e.message ?: "tokenizing failed", e)
@@ -78,7 +94,10 @@ class LlamaEngine : AutoCloseable {
     }
 
     /** Free and total GPU memory, or null without a GPU. Answered on the engine thread, between decodes. */
-    suspend fun gpuMemory(): GpuMemory? = withContext(thread) { Devices.gpuMemory() }
+    suspend fun gpuMemory(): GpuMemory? {
+        if (stopped) return null
+        return withContext(thread) { Devices.gpuMemory() }
+    }
 
     /**
      * Answers one user message, greedily, with at most `maxTokens` tokens (0: as many as the context holds): deltas as
@@ -86,6 +105,7 @@ class LlamaEngine : AutoCloseable {
      */
     fun generate(content: String, maxTokens: Int): Flow<GenerationEvent> = flow {
         exclusive.withLock {
+            ensureRunning()
             val loaded = model ?: throw EngineException("generation failed: the model is not loaded")
             try {
                 generateWith(loaded, content, maxTokens)
@@ -166,15 +186,20 @@ class LlamaEngine : AutoCloseable {
         if (closing) throw CancellationException("the engine is stopping")
     }
 
-    /** Stops a running generation, frees the model and ends the thread. */
-    override fun close() {
-        closing = true
-    }
-
-    /** [close], then waits for the model to be freed and ends the engine thread. */
+    /**
+     * Stops a running generation, waits for it, frees the model and ends the engine thread. Afterwards `load` and
+     * `countTokens` fail with an [EngineException]; `unload` does nothing. Calling it again is harmless.
+     */
     suspend fun shutdown() {
         closing = true
-        unload()
+        exclusive.withLock {
+            if (stopped) return
+            withContext(thread) {
+                model?.close()
+                model = null
+            }
+            stopped = true
+        }
         thread.close()
     }
 }

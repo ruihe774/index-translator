@@ -4,6 +4,7 @@
 package indextranslator.llama
 
 import indextranslator.core.log
+import indextranslator.llama.capi.llama_batch
 import indextranslator.llama.capi.llama_batch_free
 import indextranslator.llama.capi.llama_batch_init
 import indextranslator.llama.capi.llama_context_default_params
@@ -29,6 +30,7 @@ import cnames.structs.llama_context
 import cnames.structs.llama_model
 import cnames.structs.llama_vocab
 import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.CValue
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.copy
 import kotlinx.cinterop.get
@@ -91,6 +93,8 @@ class LlamaModel private constructor(
     private val emptyThink: Boolean,
     onGpu: Boolean,
     private val mtp: MtpDrafter?,
+    /** Shared with [mtp]: the batch every decode of the target is written into. */
+    private val batch: DecodeBatch,
 ) : AutoCloseable {
     /** Context window in tokens, as the library allocated it. */
     val ctxSize: Int = llama_n_ctx(ctx).toInt()
@@ -107,18 +111,18 @@ class LlamaModel private constructor(
 
     /** Tokens of the whole prompt for a user message with this content. Special tokens written out in the content are plain text. */
     fun tokenize(content: String): IntArray {
-        val out = ArrayList<Int>()
+        val parts = chatPromptParts(content, emptyThink).map { it.encodeToByteArray() }
+        // A token covers at least one byte; the slack is for special tokens the vocabulary may add.
+        val out = IntArray(parts.sumOf { if (it.isEmpty()) 0 else it.size + 8 })
+        var count = 0
         // Only the template's pieces (head, tail) parse special tokens; the vocabulary's BOS, if any, goes first.
-        for ((i, piece) in chatPromptParts(content, emptyThink).withIndex()) {
-            val text = piece.encodeToByteArray()
+        for ((i, text) in parts.withIndex()) {
             if (text.isEmpty()) continue
-            // A token covers at least one byte; the slack is for special tokens the vocabulary may add.
-            val tokens = IntArray(text.size + 8)
-            val n = llama_tokenize(vocab, text.refTo(0), text.size, tokens.refTo(0), tokens.size, i == 0, i != 1)
+            val n = llama_tokenize(vocab, text.refTo(0), text.size, out.refTo(count), out.size - count, i == 0, i != 1)
             check(n >= 0) { "llama_tokenize failed" }
-            for (k in 0 until n) out += tokens[k]
+            count += n
         }
-        return out.toIntArray()
+        return out.copyOf(count)
     }
 
     /** Empties the context so the next prompt starts from position 0. */
@@ -130,7 +134,7 @@ class LlamaModel private constructor(
 
     /** Evaluates `n` tokens of `tokens` from `from` (at most [promptStep]) after what the context already holds. */
     fun decode(tokens: IntArray, from: Int = 0, n: Int = tokens.size - from) {
-        var status = decodeTokens(ctx, tokens, from, n, position, allLogits = false)
+        var status = batch.decode(tokens, from, n, position, allLogits = false)
         // The MTP layer reads what the model computed for each token, so it follows every decode
         if (status == 0 && mtp != null) status = mtp.catchUp(tokens, from, n, position)
         check(status == 0) { "llama_decode failed with status $status" }
@@ -175,6 +179,7 @@ class LlamaModel private constructor(
         closed = true
         llama_sampler_free(sampler)
         mtp?.close()
+        batch.close()
         llama_free(ctx)
         llama_model_free(model)
     }
@@ -200,30 +205,41 @@ class LlamaModel private constructor(
                 llama_model_free(model)
                 throw EngineException("the model's chat template is not ChatML, which is the only format this engine writes")
             }
-            // Rejected drafts are taken back out of the recurrent layers, which keep a copy of their state per draft token.
-            val nRsSeq = if (useMtp) MTP_DRAFT else 0
-            val ctx = newContext(model, options.ctxSize, options.threads, nRsSeq)
-            if (ctx == null) {
+            // Whatever a later step fails to build is freed here, in the reverse order of creation.
+            var ctx: CPointer<llama_context>? = null
+            var batch: DecodeBatch? = null
+            var mtp: MtpDrafter? = null
+            try {
+                // Rejected drafts are taken back out of the recurrent layers, which keep a copy of their state per draft token.
+                val nRsSeq = if (useMtp) MTP_DRAFT else 0
+                ctx = newContext(model, options.ctxSize, options.threads, nRsSeq)
+                    ?: throw EngineException("llama.cpp could not create a ${options.ctxSize}-token context (out of memory?)")
+                batch = DecodeBatch(ctx)
+                mtp = if (useMtp) MtpDrafter.create(model, ctx, batch, options.ctxSize, options.threads, MTP_DRAFT) else null
+                val status = when {
+                    !options.mtp -> MtpStatus.Off
+                    !eligible -> MtpStatus.Ineligible
+                    mtp != null -> MtpStatus.On
+                    else -> MtpStatus.NoLayer
+                }
+                status.message?.let { log("engine", it) }
+                return LlamaModel(
+                    model = model,
+                    ctx = ctx,
+                    vocab = checkNotNull(llama_model_get_vocab(model)),
+                    sampler = checkNotNull(llama_sampler_init_greedy()),
+                    emptyThink = "enable_thinking" in templateText,
+                    onGpu = options.gpuLayers != 0,
+                    mtp = mtp,
+                    batch = batch,
+                )
+            } catch (e: Throwable) {
+                mtp?.close()
+                batch?.close()
+                ctx?.let(::llama_free)
                 llama_model_free(model)
-                throw EngineException("llama.cpp could not create a ${options.ctxSize}-token context (out of memory?)")
+                throw e
             }
-            val mtp = if (useMtp) MtpDrafter.create(model, ctx, options.ctxSize, options.threads, MTP_DRAFT) else null
-            val status = when {
-                !options.mtp -> MtpStatus.Off
-                !eligible -> MtpStatus.Ineligible
-                mtp != null -> MtpStatus.On
-                else -> MtpStatus.NoLayer
-            }
-            status.message?.let { log("engine", it) }
-            return LlamaModel(
-                model = model,
-                ctx = ctx,
-                vocab = checkNotNull(llama_model_get_vocab(model)),
-                sampler = checkNotNull(llama_sampler_init_greedy()),
-                emptyThink = "enable_thinking" in templateText,
-                onGpu = options.gpuLayers != 0,
-                mtp = mtp,
-            )
         }
 
         /**
@@ -255,29 +271,30 @@ class LlamaModel private constructor(
 }
 
 /**
- * Decodes `n` tokens of sequence 0 at the positions from `position` on, with logits for each token or only for the
- * last one.
+ * The batch a context's decodes are written into, allocated once for as many tokens as one decode takes
+ * ([BATCH_SIZE]) and freed with its owner.
  */
-internal fun decodeTokens(
-    ctx: CPointer<llama_context>,
-    tokens: IntArray,
-    from: Int,
-    n: Int,
-    position: Int,
-    allLogits: Boolean,
-): Int {
-    val batch = llama_batch_init(n, 0, 1)
-    val status = batch.useContents {
-        for (i in 0 until n) {
-            token!![i] = tokens[from + i]
-            pos!![i] = position + i
-            n_seq_id!![i] = 1
-            seq_id!![i]!![0] = 0
-            logits!![i] = if (allLogits || i == n - 1) 1 else 0
+internal class DecodeBatch(private val ctx: CPointer<llama_context>) : AutoCloseable {
+    private val batch: CValue<llama_batch> = llama_batch_init(BATCH_SIZE, 0, 1)
+
+    /**
+     * Decodes `n` tokens of sequence 0 (from `from` in `tokens`) at the positions from `position` on, with logits for
+     * each token or only for the last one. Returns llama_decode's status.
+     */
+    fun decode(tokens: IntArray, from: Int, n: Int, position: Int, allLogits: Boolean): Int {
+        require(n in 1..BATCH_SIZE) { "a decode takes 1 to $BATCH_SIZE tokens, not $n" }
+        return batch.useContents {
+            for (i in 0 until n) {
+                token!![i] = tokens[from + i]
+                pos!![i] = position + i
+                n_seq_id!![i] = 1
+                seq_id!![i]!![0] = 0
+                logits!![i] = if (allLogits || i == n - 1) 1 else 0
+            }
+            n_tokens = n
+            llama_decode(ctx, readValue())
         }
-        n_tokens = n
-        llama_decode(ctx, readValue())
     }
-    llama_batch_free(batch)
-    return status
+
+    override fun close() = llama_batch_free(batch)
 }

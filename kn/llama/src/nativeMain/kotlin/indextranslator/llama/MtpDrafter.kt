@@ -49,6 +49,7 @@ import platform.posix.memset
 
 internal class MtpDrafter private constructor(
     private val target: CPointer<llama_context>,
+    private val targetBatch: DecodeBatch,
     /** A context of type MTP on the same model: the MTP layer with its own KV cache. */
     private val draft: CPointer<llama_context>,
     private val batch: CPointer<llama_batch_ext>,
@@ -140,7 +141,7 @@ internal class MtpDrafter private constructor(
         if (nDraft > 0 && !llama_memory_seq_rm(memDraft, 0, position, -1)) return -1
 
         val n = nDraft + 1
-        if (decodeTokens(target, tokens, 0, n, position, allLogits = true) != 0 ||
+        if (targetBatch.decode(tokens, 0, n, position, allLogits = true) != 0 ||
             catchUp(tokens, 0, n, position, rows) != 0
         ) {
             return -1
@@ -179,7 +180,14 @@ internal class MtpDrafter private constructor(
          * `maxDraft`, the most tokens one step may draft. Null when the model has no MTP layer or something cannot be
          * created. Closed before `target` is freed.
          */
-        fun create(model: CPointer<llama_model>, target: CPointer<llama_context>, ctxSize: Int, threads: Int, maxDraft: Int): MtpDrafter? {
+        fun create(
+            model: CPointer<llama_model>,
+            target: CPointer<llama_context>,
+            targetBatch: DecodeBatch,
+            ctxSize: Int,
+            threads: Int,
+            maxDraft: Int,
+        ): MtpDrafter? {
             if (llama_model_n_layer_nextn(model) < 1 || maxDraft < 1) return null
             val draft = llama_init_from_model(
                 model,
@@ -197,18 +205,24 @@ internal class MtpDrafter private constructor(
                     }
                 },
             ) ?: return null
-            val batch = llama_batch_ext_init(draft)
-            val greedy = llama_sampler_init_greedy()
-            if (batch == null || greedy == null) {
+            var batch: CPointer<llama_batch_ext>? = null
+            var greedy: CPointer<llama_sampler>? = null
+            try {
+                batch = llama_batch_ext_init(draft)
+                greedy = llama_sampler_init_greedy()
+                if (batch == null || greedy == null) throw EngineException("could not create the MTP layer's batch or sampler")
+                // The target's state for every token of a batch, the MTP layer's only for the ones with logits
+                llama_set_embeddings_nextn(target, true, false)
+                llama_set_embeddings_nextn(draft, true, true)
+                return MtpDrafter(target, targetBatch, draft, batch, greedy, llama_model_n_embd_out(model), maxDraft)
+            } catch (e: Throwable) {
                 batch?.let(::llama_batch_ext_free)
                 greedy?.let(::llama_sampler_free)
                 llama_free(draft)
-                return null
+                // Only a failed allocation is an error; a missing piece just means no drafting, as before
+                if (e is EngineException) return null
+                throw e
             }
-            // The target's state for every token of a batch, the MTP layer's only for the ones with logits
-            llama_set_embeddings_nextn(target, true, false)
-            llama_set_embeddings_nextn(draft, true, true)
-            return MtpDrafter(target, draft, batch, greedy, llama_model_n_embd_out(model), maxDraft)
         }
     }
 }

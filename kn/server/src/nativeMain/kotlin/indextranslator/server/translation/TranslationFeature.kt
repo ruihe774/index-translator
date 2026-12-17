@@ -116,12 +116,7 @@ class TranslationFeature(
 
     /** Stops a running generation, frees the model and ends the engine thread. */
     suspend fun stop() {
-        engine.shutdown()
-    }
-
-    companion object {
-        /** Why the machine cannot run the translator (no CPU backend, no Vulkan GPU, the default model missing), or null. */
-        fun preflight(config: Config): String? = indextranslator.server.translation.preflight(config)
+        host.shutdown()
     }
 }
 
