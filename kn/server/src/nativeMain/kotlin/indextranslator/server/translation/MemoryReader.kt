@@ -1,7 +1,7 @@
 package indextranslator.server.translation
 
 import indextranslator.api.GpuMemory
-import indextranslator.llama.LlamaEngine
+import indextranslator.llama.TextEngine
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -22,7 +22,7 @@ private val MEMORY_WAIT = 500.milliseconds
  * per call. The reading is taken on the engine thread, which a model load blocks: a caller gives it up after half a
  * second, and the reading still waiting there is shared until it is answered, so a long load queues only one.
  */
-internal class MemoryReader(private val engine: LlamaEngine, private val scope: CoroutineScope) {
+internal class MemoryReader(private val engine: TextEngine, private val scope: CoroutineScope) {
     private class Reading(val at: TimeMark, val value: Deferred<GpuMemory?>) {
         val usable: Boolean get() = !value.isCompleted || at.elapsedNow() <= MEMORY_TTL
     }

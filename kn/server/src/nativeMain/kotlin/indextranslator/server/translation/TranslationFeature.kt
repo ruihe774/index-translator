@@ -19,6 +19,7 @@ import indextranslator.core.unavailable
 import indextranslator.core.withTicket
 import indextranslator.core.present
 import indextranslator.llama.LlamaEngine
+import indextranslator.llama.TextEngine
 import indextranslator.server.untilClientGone
 import indextranslator.server.Emitter
 import indextranslator.server.Jobs
@@ -37,8 +38,9 @@ class TranslationFeature(
     private val line: Line,
     private val jobs: Jobs,
     private val scope: CoroutineScope,
+    /** The engine; tests pass a scripted one. */
+    private val engine: TextEngine = LlamaEngine(),
 ) {
-    private val engine = LlamaEngine()
     private val host = ModelHost(config, engine, scope)
     private val translator = Translator(config, host, engine, line)
     private val memory = MemoryReader(engine, scope)

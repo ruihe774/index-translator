@@ -21,7 +21,7 @@ import indextranslator.core.unavailable
 import indextranslator.core.withTicket
 import indextranslator.llama.EngineException
 import indextranslator.llama.GenerationEvent
-import indextranslator.llama.LlamaEngine
+import indextranslator.llama.TextEngine
 import kotlin.time.DurationUnit
 import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.Flow
@@ -62,7 +62,7 @@ private fun GenerationEvent.Done.toRunEvent(queueMs: Long, promptTokens: Int) = 
 internal class Translator(
     private val config: Config,
     private val host: ModelHost,
-    private val engine: LlamaEngine,
+    private val engine: TextEngine,
     private val line: Line,
 ) {
     private class Budget(val prompt: String, val promptTokens: Int, val maxOutputTokens: Int)

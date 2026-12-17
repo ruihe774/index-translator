@@ -26,7 +26,7 @@ sealed interface GenerationEvent {
     data class Done(val finishReason: FinishReason, val usage: Usage, val timings: EngineTimings) : GenerationEvent
 }
 
-class LlamaEngine {
+class LlamaEngine : TextEngine {
     /** Started by the first call; [shutdown] ends it, after which every call fails with an [EngineException]. */
     private val thread = EngineThread("llama") { EngineException("the engine has been shut down") }
 
@@ -42,7 +42,7 @@ class LlamaEngine {
     }
 
     /** Frees the loaded model, if any, and loads another. A failure leaves none loaded. */
-    suspend fun load(options: ModelOptions) {
+    override suspend fun load(options: ModelOptions) {
         exclusive.withLock {
             thread.run {
                 freeModel()
@@ -52,7 +52,7 @@ class LlamaEngine {
     }
 
     /** Frees the loaded model, if any; after [shutdown] there is none. */
-    suspend fun unload() {
+    override suspend fun unload() {
         exclusive.withLock {
             if (thread.started && !thread.isClosed) thread.run { freeModel() }
         }
@@ -62,7 +62,7 @@ class LlamaEngine {
      * Tokens a user message with this content occupies in the context, chat template included. Answered between the
      * decodes of a running generation, not after it.
      */
-    suspend fun countTokens(content: String): Int = thread.run { countOnThread(content) }
+    override suspend fun countTokens(content: String): Int = thread.run { countOnThread(content) }
 
     private fun countOnThread(content: String): Int {
         val loaded = model ?: throw EngineException("the model is not loaded")
@@ -74,7 +74,7 @@ class LlamaEngine {
     }
 
     /** Free and total GPU memory, or null without a GPU or once shut down. Answered on the engine thread, between decodes. */
-    suspend fun gpuMemory(): GpuMemory? = try {
+    override suspend fun gpuMemory(): GpuMemory? = try {
         thread.run { Devices.gpuMemory() }
     } catch (_: EngineException) {
         null
@@ -85,7 +85,7 @@ class LlamaEngine {
      * they are decoded, then `Done`. Cancelling the collector stops it at the next decode; [shutdown] fails it with an
      * [EngineException].
      */
-    fun generate(content: String, maxTokens: Int): Flow<GenerationEvent> = channelFlow {
+    override fun generate(content: String, maxTokens: Int): Flow<GenerationEvent> = channelFlow {
         exclusive.withLock {
             thread.run {
                 val loaded = model ?: throw EngineException("generation failed: the model is not loaded")
@@ -169,5 +169,5 @@ class LlamaEngine {
      * engine thread. Afterwards `load`, `countTokens` and `generate` fail with an [EngineException]; `unload` does
      * nothing. Calling it again is harmless.
      */
-    suspend fun shutdown() = thread.close { freeModel() }
+    override suspend fun shutdown() = thread.close { freeModel() }
 }

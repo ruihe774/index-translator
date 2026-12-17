@@ -8,7 +8,7 @@ import indextranslator.core.exists
 import indextranslator.core.inferenceThreads
 import indextranslator.core.log
 import indextranslator.llama.EngineException
-import indextranslator.llama.LlamaEngine
+import indextranslator.llama.TextEngine
 import indextranslator.llama.ModelOptions
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CancellationException
@@ -23,7 +23,7 @@ internal const val FETCH_ADVICE = "run bun scripts/fetch_models.ts"
 
 internal class ModelHost(
     private val config: Config,
-    private val engine: LlamaEngine,
+    private val engine: TextEngine,
     private val scope: CoroutineScope,
 ) {
     sealed interface State {
