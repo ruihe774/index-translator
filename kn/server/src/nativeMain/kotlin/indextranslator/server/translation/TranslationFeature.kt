@@ -93,7 +93,7 @@ class TranslationFeature(
             throw unavailable(ErrorCode.ImageUnavailable, "this server does not translate images")
         }
         if (!request.stream) {
-            call.respond(translator.translateJson(request))
+            call.respond(call.untilClientGone { translator.translateJson(request) })
             return
         }
         jobs.start(
