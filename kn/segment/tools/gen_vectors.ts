@@ -5,10 +5,10 @@
 import { readFileSync } from "node:fs";
 
 import { alignSentences, lengthOf, openings, translatedLengths } from "../../../src/align";
-import { WordPieceTokenizer } from "../../../src/labse";
 import { loadConfig } from "../../../src/config";
+import { WordPieceTokenizer } from "../../../src/labse";
+import { type TokenizerJson, XlmrTokenizer } from "../../../src/sat";
 import { NativeSegmenter } from "../../../src/segment";
-import { XlmrTokenizer, type TokenizerJson } from "../../../src/sat";
 
 const models = new URL("../../../models/", import.meta.url).pathname;
 const xlmr = new XlmrTokenizer(JSON.parse(readFileSync(models + "sat-3l-sm/tokenizer.json", "utf8")) as TokenizerJson);
@@ -19,25 +19,25 @@ const texts = [
   "Dr. Smith arrived at 3.5 p.m. on Monday.",
   "今天天气很好。我们去公园吧！",
   "これはテストです。次の文です。",
-  "caf\u00e9 cafe\u0301 \u212b A\u030a \u1e9b\u0323 \ufb01 \u2460 \u00bd x\u00b2",
-  "\uff21\uff22\uff23\uff11\uff12\uff13 \uff5e \u30ab\u30bf\u30ab\u30ca \uff76\uff9e",
-  "한국어 \u1112\u1161\u11ab \u1100\u1161\u11a8",
-  "\u0645\u064e\u0631\u0652\u062d\u064e\u0628\u0627\u064b \u0628\u0627\u0644\u0639\u0627\u0644\u0645.",
-  "emoji \ud83d\ude00 and \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 ok",
-  "tab\u0009here\u00a0nbsp\u3000ideographic\u200bzero\u0001ctl\u007fdel",
-  "Ti\u1ebfng Vi\u1ec7t: \u0111\u01b0\u1ee3c ngu\u1ed3n \u00e0\u0323",
+  "caf\u00E9 cafe\u0301 \u212B A\u030A \u1E9B\u0323 \uFB01 \u2460 \u00BD x\u00B2",
+  "\uFF21\uFF22\uFF23\uFF11\uFF12\uFF13 \uFF5E \u30AB\u30BF\u30AB\u30CA \uFF76\uFF9E",
+  "한국어 \u1112\u1161\u11AB \u1100\u1161\u11A8",
+  "\u0645\u064E\u0631\u0652\u062D\u064E\u0628\u0627\u064B \u0628\u0627\u0644\u0639\u0627\u0644\u0645.",
+  "emoji \uD83D\uDE00 and \uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67 ok",
+  "tab\u0009here\u00A0nbsp\u3000ideographic\u200Bzero\u0001ctl\u007Fdel",
+  "Ti\u1EBFng Vi\u1EC7t: \u0111\u01B0\u1EE3c ngu\u1ED3n \u00E0\u0323",
   "  ",
   "",
-  "\u0301leading mark \u0301\u0301 and \ufffd replacement",
-  "supercalifragilisticexpialidocious\u9fff\ud83e\udd2f unknownish",
-  "lone \ud800 surrogate",
-  "\u00c5ngstr\u00f6m \u01c4 \u2126 \u0958 \u2f00 \u3392 \u33a1",
+  "\u0301leading mark \u0301\u0301 and \uFFFD replacement",
+  "supercalifragilisticexpialidocious\u9FFF\uD83E\uDD2F unknownish",
+  "lone \uD800 surrogate",
+  "\u00C5ngstr\u00F6m \u01C4 \u2126 \u0958 \u2F00 \u3392 \u33A1",
 ];
 
 const q = (s: string) =>
   JSON.stringify(s)
-    .replace(/[\u0080-\uffff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"))
-    .replaceAll("$", "\\$");
+    .replaceAll(/[\u0080-\uFFFF]/g, (c) => String.raw`\u` + c.charCodeAt(0).toString(16).padStart(4, "0"))
+    .replaceAll("$", String.raw`\$`);
 const dbl = (x: number) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 const ints = (a: ArrayLike<number>) => `intArrayOf(${Array.from(a).join(", ")})`;
 
@@ -56,10 +56,10 @@ for (const text of texts) {
 out += ")\n\n";
 
 // Alignment: embeddings from a small deterministic generator
-let seed = 12345;
+let seed = 12_345;
 const next = () => {
-  seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
-  return seed / 0x7fffffff - 0.5;
+  seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7f_ff_ff_ff;
+  return seed / 0x7f_ff_ff_ff - 0.5;
 };
 const DIM = 12;
 function vectors(base: number[][], n: number): Float32Array[] {
@@ -67,13 +67,22 @@ function vectors(base: number[][], n: number): Float32Array[] {
   return Array.from({ length: n }, (_, i) => {
     const v = new Float32Array(DIM);
     const b = base[i % base.length]!;
-    for (let d = 0; d < DIM; d++) v[d] = b[d]! + 0.35 * next();
+    for (let d = 0; d < DIM; d++) {
+      v[d] = b[d]! + 0.35 * next();
+    }
     const norm = Math.sqrt(v.reduce((a, x) => a + x * x, 0));
     return v.map((x) => x / norm);
   });
 }
 const base = Array.from({ length: 9 }, () => Array.from({ length: DIM }, () => next()));
-const cases: { name: string; unit: "sentences" | "paragraphs"; s: Float32Array[]; t: Float32Array[]; sl: number[]; tl: number[] }[] = [];
+const cases: {
+  name: string;
+  unit: "sentences" | "paragraphs";
+  s: Float32Array[];
+  t: Float32Array[];
+  sl: number[];
+  tl: number[];
+}[] = [];
 for (const [name, unit, n, m] of [
   ["equal", "sentences", 7, 7],
   ["merged", "sentences", 8, 6],
@@ -143,13 +152,13 @@ internal val LENGTHS_OF_SOURCE = listOf(${sourceParagraphs.map(lengthOf).join(",
 `;
 // End to end on the engines: what the Bun server answers
 const segmenter = new NativeSegmenter({ ...loadConfig(Bun.env), segment: true, align: true, segmentIdleUnload: 0 });
-const signal = new AbortController().signal;
+const { signal } = new AbortController();
 const long = Array.from({ length: 60 }, (_, i) => `Sentence number ${i} is here.`).join(" ");
 const segmentTexts = [
   "Dr. Smith arrived at 3.5 p.m. on Monday. The meeting began at once.",
   "今天天气很好。我们去公园吧！",
   "  ",
-  "\ud83d\ude00 The first sentence is here. The second one follows it.",
+  "\uD83D\uDE00 The first sentence is here. The second one follows it.",
   "it was done. then we left for the station",
   "No punctuation here but two sentences The second one starts here",
   long,
@@ -171,10 +180,26 @@ internal class EngineAlignCase(
 
 `;
 const engineCases: [boolean, string[], string[]][] = [
-  [false, ["The cat sat on the mat.", "It was a sunny day.", "Everyone was happy."], ["猫坐在垫子上。", "那是一个阳光明媚的日子。", "每个人都很高兴。"]],
-  [false, ["He opened the door. Then he left.", "Nobody saw him go."], ["他打开了门。", "然后他离开了。", "没有人看见他走。"]],
+  [
+    false,
+    ["The cat sat on the mat.", "It was a sunny day.", "Everyone was happy."],
+    ["猫坐在垫子上。", "那是一个阳光明媚的日子。", "每个人都很高兴。"],
+  ],
+  [
+    false,
+    ["He opened the door. Then he left.", "Nobody saw him go."],
+    ["他打开了门。", "然后他离开了。", "没有人看见他走。"],
+  ],
   [true, sourceParagraphs, targetParagraphs],
-  [true, ["First paragraph about cats and their habits.", "Second paragraph about the weather in spring.", "Third paragraph about cooking rice."], ["关于天气的第二段，在春天。", "关于猫和它们习性的第一段。", "关于煮米饭的第三段。"]],
+  [
+    true,
+    [
+      "First paragraph about cats and their habits.",
+      "Second paragraph about the weather in spring.",
+      "Third paragraph about cooking rice.",
+    ],
+    ["关于天气的第二段，在春天。", "关于猫和它们习性的第一段。", "关于煮米饭的第三段。"],
+  ],
 ];
 out += `internal val ENGINE_ALIGN_CASES = listOf(
 `;
