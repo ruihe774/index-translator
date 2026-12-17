@@ -11,6 +11,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -19,7 +20,7 @@ import kotlin.time.TimeSource
 
 /** One model's life on its thread: loaded by the first request that needs it, freed when idle. */
 internal class LazyModel(
-    private val scope: CoroutineScope,
+    parentScope: CoroutineScope,
     /** The log prefix: `speech`. */
     private val tag: String,
     /** What is loaded, in messages: "the speech model" is `speech model`. */
@@ -33,6 +34,8 @@ internal class LazyModel(
     /** Frees it on the thread. */
     private val unload: suspend () -> Unit,
 ) {
+    /** A failed load or unload is reported to whoever asks for it, and does not cancel what the loads run under. */
+    private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
     private val lock = SynchronizedObject()
 
     /** Held while the model is being loaded or freed, so the two never overtake each other on the thread. */
@@ -53,7 +56,7 @@ internal class LazyModel(
             return synchronized(lock) {
                 when {
                     isLoaded -> FeatureStatus.Ready
-                    loading != null -> FeatureStatus.Starting
+                    loading?.isCompleted == false -> FeatureStatus.Starting
                     failure != null -> FeatureStatus.Error
                     else -> FeatureStatus.Stopped
                 }
@@ -61,13 +64,13 @@ internal class LazyModel(
         }
 
     val error: String?
-        get() = missing() ?: synchronized(lock) { if (isLoaded || loading != null) null else failure }
+        get() = missing() ?: synchronized(lock) { if (isLoaded || loading?.isCompleted == false) null else failure }
 
     /** Loads the model if it is not loaded, or waits for the load that is under way. Throws [SpeechException]. */
     suspend fun ready() {
         val pendingLoad = synchronized(lock) {
             if (isLoaded) return
-            loading ?: scope.async(start = CoroutineStart.LAZY) { loadNow() }.also { deferred ->
+            loading?.takeUnless { it.isCompleted } ?: scope.async(start = CoroutineStart.LAZY) { loadNow() }.also { deferred ->
                 loading = deferred
                 deferred.invokeOnCompletion { synchronized(lock) { if (loading === deferred) loading = null } }
                 deferred.start()

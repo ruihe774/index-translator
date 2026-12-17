@@ -104,7 +104,7 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
     private val uploads = LinkedHashMap<String, Upload>()
 
     private val model = LazyModel(
-        scope = scope,
+        parentScope = scope,
         tag = "speech",
         model = "speech model",
         idleUnload = config.speechIdleUnload,

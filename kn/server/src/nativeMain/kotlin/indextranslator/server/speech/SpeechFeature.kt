@@ -72,13 +72,17 @@ class SpeechFeature(private val config: Config, private val line: Line, scope: C
     /** `POST /speech`: one utterance as WAV, or as Ogg Opus when `Accept` names it. */
     suspend fun speak(call: ApplicationCall) {
         val request = parse(call)
-        line.withTicket { held ->
-            // Once the utterance is handed to the engine the slot is kept until the engine's `done`: the engine stops
-            // an abandoned utterance within one step of the model, and the next one must not be started beside it.
-            held.keep()
-            val wav = service.synthesize(request) { held.ticket.leave() }
-            respondSpeech(call, wav)
+        // Closing the connection cancels the utterance: waiting in line, it is dropped; being synthesized, the engine is
+        // told to stop and the slot is kept until it has.
+        val wav = call.untilClientGone {
+            line.withTicket { held ->
+                // Once the utterance is handed to the engine the slot is kept until the engine's `done`: the engine stops
+                // an abandoned utterance within one step of the model, and the next one must not be started beside it.
+                held.keep()
+                service.synthesize(request) { held.ticket.leave() }
+            }
         }
+        respondSpeech(call, wav)
     }
 
     private suspend fun parse(call: ApplicationCall): SpeechRequest {
