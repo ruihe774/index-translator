@@ -5,6 +5,14 @@ coroutines = "1.11.0"
 serialization = "1.13.0"
 atomicfu = "0.33.0"
 kotlinx-io = "0.9.3"
+spotless = "8.12.0"
+ktlint = "1.8.0"
+detekt = "2.0.0-alpha.8"
+
+[plugins]
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }
 
 [libraries]
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }

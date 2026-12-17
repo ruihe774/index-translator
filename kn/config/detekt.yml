@@ -1,0 +1,9 @@
+# On top of detekt's defaults (buildUponDefaultConfig). Formatting is ktlint's, through Spotless (.editorconfig).
+style:
+  MaxLineLength:
+    active: false # ktlint's max-line-length
+  MagicNumber:
+    active: false # binary formats and native calls are full of them
+naming:
+  FunctionNaming:
+    excludes: ['**/nativeTest/**'] # tests are named in backticks
