@@ -12,6 +12,8 @@ import io.ktor.http.Url
 import io.ktor.http.takeFrom
 
 private val NAME_CHARS = Regex("""^[^\s/?#@*\\]+$""")
+private val HOST_PORT = Regex("""^(\[[^\]]*]|[^:]*)(?::(\d+))?$""")
+private val ORIGIN = Regex("""^(https?)://(\*\.)?(.+?)/*$""", RegexOption.IGNORE_CASE)
 
 /** A host name or address as a URL holds it, lowercase, IPv6 without brackets; null when it is not one. */
 private fun canonicalName(name: String): String? {
@@ -32,7 +34,7 @@ private fun isIpName(name: String) = ':' in name || name.all { it.isDigit() || i
 /** "name", "name:port" or "[v6]:port" (an unbracketed IPv6 address has no port). */
 private fun splitHostPort(value: String): Pair<String, Int?>? {
     if (value.count { it == ':' } > 1 && !value.startsWith("[")) return value to null
-    val m = Regex("""^(\[[^\]]*]|[^:]*)(?::(\d+))?$""").matchEntire(value) ?: return null
+    val m = HOST_PORT.matchEntire(value) ?: return null
     return m.groupValues[1] to m.groups[2]?.value?.toIntOrNull()
 }
 
@@ -73,7 +75,7 @@ data class OriginRule(val protocol: String, val name: String, val wildcard: Bool
             val setting = "ALLOWED_ORIGINS"
             val value = entry.trim()
             if (value == "*") fail(setting, entry, "would let every web page call the API; list origins, or `https://*.example.com`")
-            val m = Regex("""^(https?)://(\*\.)?(.+?)/*$""", RegexOption.IGNORE_CASE).matchEntire(value)
+            val m = ORIGIN.matchEntire(value)
                 ?: fail(setting, entry, "must be an origin such as `https://app.example.com` or `https://*.example.com`")
             val rest = m.groupValues[3]
             if (!NAME_CHARS.matches(rest)) fail(setting, entry, "must be scheme, host and port only, without a path")

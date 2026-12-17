@@ -9,25 +9,27 @@ import indextranslator.api.Health
 import indextranslator.api.MissingModels
 import indextranslator.api.OptionalFeature
 import indextranslator.api.QueueStatus
+import indextranslator.api.StartedFrom
 import indextranslator.core.invalid
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.atomicfu.atomic
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 class HealthService(private val app: App) {
     /** The page polls; the files change rarely, so the list of missing models is reused for two seconds. */
-    private var missing: Pair<TimeMark, MissingModels>? = null
+    private val missing = atomic<Pair<TimeMark, MissingModels>?>(null)
 
     private fun missingModels(): MissingModels {
-        missing?.let { (at, value) -> if (at.elapsedNow() < 2.seconds) return value }
+        missing.value?.let { (at, value) -> if (at.elapsedNow() < 2.seconds) return value }
         val value = MissingModels(
             required = app.translation.missingModels(),
             optional = app.speech.missingModels() + app.segment.missingModels() + app.transcription.missingModels(),
         )
-        missing = TimeSource.Monotonic.markNow() to value
+        missing.value = TimeSource.Monotonic.markNow() to value
         return value
     }
 
@@ -44,7 +46,7 @@ class HealthService(private val app: App) {
             model = translation.loadedModel,
             limits = app.config.limits,
             missingModels = missingModels(),
-            startedFrom = "source",
+            startedFrom = StartedFrom.Source,
             gpuMemory = translation.gpuMemory(),
             queue = QueueStatus(app.translationLine.running, app.translationLine.depth, app.config.maxQueue),
             speech = app.speech.health(),

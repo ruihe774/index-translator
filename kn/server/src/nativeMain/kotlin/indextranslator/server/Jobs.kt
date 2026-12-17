@@ -21,6 +21,7 @@ import io.ktor.server.response.respond
 import io.ktor.http.withCharset
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.http.HttpRequestCloseHandlerKey
+import io.ktor.server.request.path
 import io.ktor.server.response.header
 import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.routing.Route
@@ -39,7 +40,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.Job as CoroutineJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
@@ -54,6 +55,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 
 private val KEEPALIVE = 15.seconds
+private val ID_SHAPE = Regex("^[0-9a-f-]{36}$")
 
 /** What sets one kind of job apart. */
 class JobKind(
@@ -85,19 +87,22 @@ inline fun <reified T> Emitter.emit(event: String, data: T) = emit(event, ApiJso
 class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
     private val lock = SynchronizedObject()
     /** In insertion order, so the oldest finished jobs are dropped first. */
-    private val jobs = LinkedHashMap<String, Job>()
+    private val jobs = LinkedHashMap<String, Entry>()
 
-    private inner class Job(val id: String, val resumable: Boolean) {
+    private inner class Entry(val id: String, val resumable: Boolean) {
         val frames = mutableListOf<String>()
         var finished = false
-        lateinit var work: CoroutineJob
+        lateinit var work: Job
         /** Bumped on every frame, on the end and when a reader is replaced, so readers wake up. */
         val changes = MutableStateFlow(0L)
         /** The reader now attached; a newer one replaces it (the old connection is a dead socket not noticed yet). */
         var reader: Any? = null
-        var timer: CoroutineJob? = null
+        var timer: Job? = null
         /** `DELETE` asked to forget it once it has ended. */
         var forget = false
+
+        /** The frames from the `from`th on, copied (callers hold [lock]). */
+        fun framesFrom(from: Int): List<String> = frames.subList(minOf(from, frames.size), frames.size).toList()
 
         fun emit(event: String, data: JsonElement) {
             synchronized(lock) {
@@ -120,7 +125,7 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
         onEnd: () -> Unit = {},
         run: suspend (Ticket, Emitter) -> Unit,
     ) {
-        val job = Job(Uuid.random().toString(), resumable)
+        val job = Entry(Uuid.random().toString(), resumable)
         val ticket = enter { position -> job.emit("queued", ApiJson.encodeToJsonElement(QueuedEvent(position))) }
         job.work = scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -149,7 +154,7 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
         read(call, job, after = 0)
     }
 
-    private fun finish(job: Job) {
+    private fun finish(job: Entry) {
         synchronized(lock) {
             job.finished = true
             job.timer?.cancel()
@@ -170,7 +175,7 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
         job.changes.update { it + 1 }
     }
 
-    private fun drop(job: Job) = synchronized(lock) {
+    private fun drop(job: Entry) = synchronized(lock) {
         job.timer?.cancel()
         jobs.remove(job.id)
     }
@@ -180,7 +185,7 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
      * or never. The cancel is outside [lock]: a job cancelled before it started completes at once, and its completion
      * takes the waiting line's lock, which is taken before ours when a position is emitted.
      */
-    private fun orphan(job: Job, reader: Any) {
+    private fun orphan(job: Entry, reader: Any) {
         val cancelNow = synchronized(lock) {
             if (job.reader !== reader) return
             job.reader = null
@@ -200,7 +205,7 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
 
     /** Answers `call` with `job`'s events from the one after `after` on: what was kept, then what follows. */
     @OptIn(InternalAPI::class)
-    private suspend fun read(call: ApplicationCall, job: Job, after: Int) {
+    private suspend fun read(call: ApplicationCall, job: Entry, after: Int) {
         call.response.header(HttpHeaders.CacheControl, "no-cache, no-transform")
         call.response.header("x-accel-buffering", "no")
         if (job.resumable) call.response.header("x-${kind.noun}-id", job.id)
@@ -220,7 +225,7 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
                 while (true) {
                     val seen = job.changes.value
                     val (pending, finished, replaced) = synchronized(lock) {
-                        Triple(job.frames.drop(next), job.finished, job.reader !== me)
+                        Triple(job.framesFrom(next), job.finished, job.reader !== me)
                     }
                     if (replaced) return@respondBytesWriter
                     pending.forEach { writeStringUtf8(it) }
@@ -248,7 +253,7 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
         val base = "/${kind.noun}s/{id}"
         endpoint(base) {
             delete {
-                val job = find(call.parameters["id"]!!)
+                val job = find(call)
                 synchronized(lock) {
                     if (kind.deleteForgets) {
                         // A running job is forgotten when it has ended, so its reader still gets `cancelled`
@@ -262,19 +267,24 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
         }
         endpoint("$base/events") {
             get {
-                val job = find(call.parameters["id"]!!)
+                val job = find(call)
                 val last = (call.request.headers["last-event-id"] ?: call.request.queryParameters["after"])?.toIntOrNull()
                 read(call, job, after = last?.takeIf { it > 0 } ?: 0)
             }
         }
         endpoint("$base/push") {
             put {
-                find(call.parameters["id"]!!)
+                find(call)
                 throw unavailable(ErrorCode.PushUnavailable, "push notifications are not implemented by this server")
             }
         }
     }
 
-    private fun find(id: String): Job = synchronized(lock) { jobs[id] }?.takeIf { it.resumable }
-        ?: throw notFound("no such ${kind.noun} (it may have expired)")
+    /** Only ids that look like ours name a job; any other path is no endpoint, as in src/jobs.ts. */
+    private fun find(call: ApplicationCall): Entry {
+        val id = call.parameters["id"]!!
+        if (!ID_SHAPE.matches(id)) throw notFound("no such endpoint: ${call.request.path()}")
+        return synchronized(lock) { jobs[id] }?.takeIf { it.resumable }
+            ?: throw notFound("no such ${kind.noun} (it may have expired)")
+    }
 }

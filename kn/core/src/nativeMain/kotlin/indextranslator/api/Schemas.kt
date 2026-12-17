@@ -219,7 +219,7 @@ data class SpeechHealth(val status: FeatureStatus, val error: String? = null)
 data class SegmentHealth(val status: FeatureStatus, val error: String? = null, @SerialName("max_chars") val maxChars: Int)
 
 @Serializable
-data class IntRange(val min: Int, val max: Int)
+data class IntBounds(val min: Int, val max: Int)
 
 @Serializable
 data class NumberRange(val min: Double, val max: Double)
@@ -231,7 +231,7 @@ data class TranscribeHealth(
     val separation: Boolean,
     @SerialName("max_seconds") val maxSeconds: Int,
     @SerialName("max_bytes") val maxBytes: Long,
-    @SerialName("sample_rate") val sampleRate: IntRange,
+    @SerialName("sample_rate") val sampleRate: IntBounds,
     @SerialName("upload_types") val uploadTypes: List<String>,
 )
 
@@ -243,6 +243,14 @@ data class OptionalFeature(
     @SerialName("public_key") val publicKey: String? = null,
 )
 
+/** How the server was started, which decides how the page tells the user to download a missing model. */
+@Serializable
+enum class StartedFrom {
+    @SerialName("source") Source,
+    @SerialName("appimage") Appimage,
+    @SerialName("windows_launcher") WindowsLauncher,
+}
+
 @Serializable
 data class Health(
     val status: EngineStatus,
@@ -250,7 +258,7 @@ data class Health(
     val model: String?,
     val limits: Limits,
     @SerialName("missing_models") val missingModels: MissingModels,
-    @SerialName("started_from") val startedFrom: String,
+    @SerialName("started_from") val startedFrom: StartedFrom,
     @SerialName("gpu_memory") val gpuMemory: GpuMemory? = null,
     val queue: QueueStatus,
     val speech: SpeechHealth? = null,
@@ -297,7 +305,7 @@ data class VoiceList(
     @SerialName("max_name_chars") val maxNameChars: Int,
     @SerialName("max_sample_bytes") val maxSampleBytes: Long,
     @SerialName("sample_seconds") val sampleSeconds: NumberRange,
-    @SerialName("sample_rate") val sampleRate: IntRange,
+    @SerialName("sample_rate") val sampleRate: IntBounds,
     @SerialName("upload_types") val uploadTypes: List<String>,
     val voices: List<Voice>,
 )

@@ -4,7 +4,7 @@ plugins {
 
 vendor {
     cinterop("llama", "llama.cpp")
-    link("llama.cpp", "libllama.so")
+    link("llama.cpp")
 }
 
 kotlin {

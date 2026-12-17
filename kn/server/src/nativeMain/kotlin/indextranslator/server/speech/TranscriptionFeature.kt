@@ -5,7 +5,7 @@ package indextranslator.server.speech
 
 import indextranslator.api.Availability
 import indextranslator.api.ErrorCode
-import indextranslator.api.IntRange
+import indextranslator.api.IntBounds
 import indextranslator.api.TranscribeHealth
 import indextranslator.api.TranscriptSegment
 import indextranslator.api.TranscriptionDoneEvent
@@ -56,7 +56,7 @@ class TranscriptionFeature(
             separation = service.canSeparate(),
             maxSeconds = MAX_TRANSCRIBE_SECONDS,
             maxBytes = MAX_TRANSCRIBE_BYTES,
-            sampleRate = IntRange(MIN_TRANSCRIBE_RATE, MAX_TRANSCRIBE_RATE),
+            sampleRate = IntBounds(MIN_TRANSCRIBE_RATE, MAX_TRANSCRIBE_RATE),
             uploadTypes = UPLOAD_TYPES,
         )
     }

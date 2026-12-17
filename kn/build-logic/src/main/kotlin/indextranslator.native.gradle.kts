@@ -16,6 +16,5 @@ extensions.configure<KotlinMultiplatformExtension> {
     linuxArm64()
     compilerOptions {
         optIn.addAll("kotlinx.cinterop.ExperimentalForeignApi", "kotlin.uuid.ExperimentalUuidApi")
-        allWarningsAsErrors.set(false)
     }
 }

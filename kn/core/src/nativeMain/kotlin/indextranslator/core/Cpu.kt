@@ -24,6 +24,8 @@ fun parseCpuList(text: String): List<Int> = text.split(',').flatMap { part ->
     if (first == null || last == null) emptyList() else (first..last).toList()
 }
 
+private val CPU_DIR = Regex("""^cpu(\d+)$""")
+
 private fun readText(path: Path): String? = try {
     SystemFileSystem.source(path).buffered().use { it.readString().trim() }
 } catch (_: Exception) {
@@ -39,7 +41,7 @@ fun performanceCores(sysDevices: Path = Path("/sys/devices")): Int? {
     val cpuDir = Path(sysDevices, "system", "cpu")
     val online = readText(Path(cpuDir, "online"))?.let(::parseCpuList)
         ?: runCatching {
-            SystemFileSystem.list(cpuDir).mapNotNull { Regex("""^cpu(\d+)$""").matchEntire(it.name)?.groupValues?.get(1)?.toInt() }
+            SystemFileSystem.list(cpuDir).mapNotNull { CPU_DIR.matchEntire(it.name)?.groupValues?.get(1)?.toInt() }
         }.getOrNull()
         ?: return null
     if (online.isEmpty()) return null

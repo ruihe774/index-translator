@@ -151,7 +151,6 @@ private class Settings(private val env: Map<String, String>, private val root: P
 
     fun toConfig(): Config {
         val defaultModel = this["DEFAULT_MODEL"] ?: "index-translate-9b"
-        if (defaultModel !in KNOWN_MODELS) throw ConfigException("DEFAULT_MODEL \"$defaultModel\" is not a known model")
         val ctxSize = int("CTX_SIZE", 65_536, min = 1)
         val maxInputTokens = int("MAX_INPUT_TOKENS", 28_000, min = 1)
         // The prompt, the margin and at least one output token must fit
@@ -201,10 +200,5 @@ private class Settings(private val env: Map<String, String>, private val root: P
             align = switch("ALIGN"),
             alignModelDir = dir("ALIGN_MODEL_DIR", Path(modelsDir, "labse")),
         )
-    }
-
-    private companion object {
-        /** The ids of docs/openapi.yaml's ModelInfo; the :llama module holds the models themselves. */
-        val KNOWN_MODELS = setOf("index-translate-9b", "index-nailong-9b")
     }
 }

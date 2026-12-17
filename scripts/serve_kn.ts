@@ -5,7 +5,8 @@
 // Settings (environment): HOST (default 127.0.0.1) and PORT (3000) are what this process listens on, PUBLIC_DIR
 // (public/), KN_BIN (the executable: kn/server/build/bin/<linuxX64|linuxArm64>/releaseExecutable/index-translator.kexe),
 // KN_PORT (default: a free one). Every other setting is the kn server's own (the environment is inherited); its
-// HOST and PORT are overridden. The Host and Origin headers go through unchanged, so ALLOWED_HOSTS and
+// HOST and PORT are overridden, and so are `--host` and `--port` in the arguments (refused: they would point the proxy
+// at the wrong address). The Host and Origin headers go through unchanged, so ALLOWED_HOSTS and
 // ALLOWED_ORIGINS apply as they would to the kn server alone.
 
 import { existsSync } from "node:fs";
@@ -47,7 +48,17 @@ function freePort(): number {
 const knPort = Bun.env.KN_PORT ? Number(Bun.env.KN_PORT) : freePort();
 const knOrigin = `http://127.0.0.1:${knPort}`;
 
-const kn = Bun.spawn([knBin, "--host", "127.0.0.1", "--port", String(knPort), ...Bun.argv.slice(2)], {
+const knArgs = Bun.argv.slice(2);
+for (const arg of knArgs) {
+  if (/^--(host|port)(=|$)/.test(arg)) {
+    console.error(
+      `${arg}: this script sets the kn server's host and port; use HOST / PORT for this process, KN_PORT for the other`,
+    );
+    process.exit(1);
+  }
+}
+
+const kn = Bun.spawn([knBin, "--host", "127.0.0.1", "--port", String(knPort), ...knArgs], {
   cwd: root,
   stdin: "ignore",
   stdout: "inherit",

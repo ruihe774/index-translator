@@ -4,8 +4,8 @@ plugins {
 
 vendor {
     cinterop("sat", "sat")
-    link("llama.cpp", "libllama.so")
-    link("sat", "libsat.so")
+    link("llama.cpp")
+    link("sat")
 }
 
 kotlin {

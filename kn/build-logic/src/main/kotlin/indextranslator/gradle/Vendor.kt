@@ -46,7 +46,12 @@ abstract class Vendor @Inject constructor(private val project: Project) {
      * glibc than the one Zig built the libraries against (`exp@GLIBC_2.29`), so what they need of it is left to the
      * system's at run time.
      */
-    fun link(name: String, file: String) {
+    fun link(name: String) = link(name, checkNotNull(LIBRARIES[name]) { "no vendored library \"$name\"" })
+
+    /** Links against every library of the vendor directory: the server's executable uses all the engines. */
+    fun linkAll() = LIBRARIES.keys.forEach(::link)
+
+    private fun link(name: String, file: String) {
         kotlin.targets.withType(KotlinNativeTarget::class.java).configureEach {
             val dir = directory(name, konanTarget).absolutePath
             binaries.configureEach {
@@ -56,6 +61,15 @@ abstract class Vendor @Inject constructor(private val project: Project) {
     }
 
     private companion object {
+        /** The shared library each vendor directory holds, as zigbuild_*.ts name it. */
+        val LIBRARIES = mapOf(
+            "llama.cpp" to "libllama.so",
+            "sat" to "libsat.so",
+            "soxr" to "libsoxr.so.0",
+            "audio.cpp" to "libaudiocpp.so",
+            "opus" to "libopus.so.0",
+        )
+
         val hostTriple: String = when (val arch = System.getProperty("os.arch")) {
             "amd64", "x86_64" -> "x86_64-linux-gnu"
             "aarch64", "arm64" -> "aarch64-linux-gnu"

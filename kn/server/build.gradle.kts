@@ -5,12 +5,9 @@ plugins {
 }
 
 vendor {
-    link("llama.cpp", "libllama.so")
-    link("sat", "libsat.so")
-    // libsoxr before libaudiocpp: audio.cpp dlopens it by its bare name and must find ours already loaded
-    link("soxr", "libsoxr.so.0")
-    link("audio.cpp", "libaudiocpp.so")
-    link("opus", "libopus.so.0")
+    // Every library is linked in (NEEDED), so all are loaded at startup; libsoxr in particular is then already loaded
+    // when audio.cpp dlopens it by its bare name, whatever the order of the -l options
+    linkAll()
 }
 
 /** docs/openapi.yaml as a constant, served by GET /api/v1/openapi.yaml; there is no file serving. */

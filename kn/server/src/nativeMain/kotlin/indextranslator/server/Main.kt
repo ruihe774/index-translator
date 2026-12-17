@@ -4,7 +4,9 @@ import indextranslator.core.Config
 import indextranslator.core.ConfigException
 import indextranslator.core.exists
 import indextranslator.core.log
+import indextranslator.server.translation.Models
 import indextranslator.server.translation.TranslationFeature
+import io.ktor.server.application.ApplicationStarted
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import kotlin.system.exitProcess
@@ -21,13 +23,18 @@ fun main(args: Array<String>) {
         log("server", "cannot start. ${e.message}")
         exitProcess(1)
     }
+    // The models are known here, not to Config
+    if (Models.find(config.defaultModel) == null) {
+        log("server", "cannot start. DEFAULT_MODEL \"${config.defaultModel}\" is not a known model")
+        exitProcess(1)
+    }
     TranslationFeature.preflight(config)?.let { problem ->
         log("server", "cannot start. $problem")
         exitProcess(1)
     }
     val app = App(config)
     val server = embeddedServer(CIO, port = config.port, host = config.host) { indexTranslator(app) }
-    server.monitor.subscribe(io.ktor.server.application.ApplicationStarted) {
+    server.monitor.subscribe(ApplicationStarted) {
         log("server", "listening on http://${config.host}:${config.port}/api/v1 (default model ${config.defaultModel}, context ${config.ctxSize})")
     }
     server.start(wait = true)

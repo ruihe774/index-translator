@@ -5,7 +5,7 @@ package indextranslator.server.speech
 import indextranslator.api.ErrorCode
 import indextranslator.api.ErrorDetails
 import indextranslator.api.FeatureStatus
-import indextranslator.api.IntRange
+import indextranslator.api.IntBounds
 import indextranslator.api.NumberRange
 import indextranslator.api.SpeechHealth
 import indextranslator.api.Voice
@@ -150,7 +150,7 @@ class SpeechFeature(private val config: Config, private val line: Line, scope: C
                 maxNameChars = MAX_VOICE_NAME_CHARS,
                 maxSampleBytes = MAX_SAMPLE_BYTES,
                 sampleSeconds = NumberRange(MIN_SAMPLE_SECONDS.toDouble(), MAX_SAMPLE_SECONDS.toDouble()),
-                sampleRate = IntRange(SAMPLE_RATE, SAMPLE_RATE),
+                sampleRate = IntBounds(SAMPLE_RATE, SAMPLE_RATE),
                 uploadTypes = UPLOAD_TYPES,
                 voices = if (service.state == FeatureStatus.Unavailable) emptyList() else service.voices(),
             ),
