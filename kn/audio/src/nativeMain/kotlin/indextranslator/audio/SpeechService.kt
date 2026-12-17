@@ -34,6 +34,9 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.newSingleThreadContext
@@ -176,9 +179,16 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
         fun tooMany() = UnusableAudio("too many uploaded voices")
         if (synchronized(lock) { uploads.size } >= MAX_UPLOADED_VOICES) throw tooMany()
         val voice = if (separationInstalled()) separate(wav) else wav
-        val file = withContext(Dispatchers.IO) { AnonymousFile.create(voice) }
+        // Not cancellable: a file made just as the client left would be lost unclosed; it is closed below instead.
+        val file = withContext(NonCancellable + Dispatchers.IO) { AnonymousFile.create(voice) }
+        val context = currentCoroutineContext()
         val id = "$UPLOAD_PREFIX${Uuid.random()}"
         synchronized(lock) {
+            // The client left meanwhile: nobody would learn the voice's id
+            if (!context.isActive) {
+                file.close()
+                context.ensureActive()
+            }
             // Uploads that finished while this one was being separated may have filled the slots.
             if (uploads.size >= MAX_UPLOADED_VOICES) {
                 file.close()

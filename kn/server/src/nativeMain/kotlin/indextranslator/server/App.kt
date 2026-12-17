@@ -52,7 +52,8 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
@@ -76,11 +77,15 @@ class App(val config: Config) {
     val transcription = TranscriptionFeature(config, speech, speechLine, transcriptionJobs)
     val health = HealthService(this)
 
+    /**
+     * Jobs end first: a cancelled transcription raises its engine's abort flag and waits for the engine to stop, so the
+     * engines are not freed behind a run of up to half an hour, and no job meets a stopped engine.
+     */
     suspend fun stop() {
+        scope.coroutineContext.job.cancelAndJoin()
         speech.stop()
         segment.stop()
         translation.stop()
-        scope.cancel()
     }
 }
 
