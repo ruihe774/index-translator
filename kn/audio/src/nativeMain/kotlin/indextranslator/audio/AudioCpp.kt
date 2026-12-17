@@ -85,6 +85,11 @@ class AbortedException : Exception("the utterance was aborted")
  * One Int32 of native memory that another thread raises to stop a run: audio.cpp (patched,
  * scripts/patches/audiocpp-abort.patch) looks at it before every decoding step, diffusion step and the vocoder. It is
  * freed by [close], which must come after the run that reads it has ended; [raise] after that does nothing.
+ *
+ * The word is written with a plain store: Kotlin/Native has no atomic access to native memory, and the library only
+ * ever reads it to see whether it is non-zero, so what matters is that the aligned 4-byte store is not torn, which
+ * it is not on x86-64 and AArch64. [raise] and [close] are serialized by a lock; the library's read is the only
+ * unlocked one, and a late sight of the 1 costs one more step.
  */
 class AbortFlag : AutoCloseable {
     private val lock = SynchronizedObject()
@@ -92,7 +97,8 @@ class AbortFlag : AutoCloseable {
 
     internal val pointer: CPointer<IntVar> get() = flag ?: error("the abort flag is closed")
 
-    val raised: Boolean get() = synchronized(lock) { flag?.pointed?.value != 0 }
+    /** Whether the run should stop: raised, or closed (a closed flag has nothing left to run). */
+    val raised: Boolean get() = synchronized(lock) { flag?.let { it.pointed.value != 0 } ?: true }
 
     fun raise() = synchronized(lock) { flag?.pointed?.value = 1 }
 
@@ -112,14 +118,28 @@ private fun check(status: UInt, what: String) {
 /** The last error's detail, for the one failure of a transcription that leaves a usable text. */
 private fun lastError(): String = audiocpp_last_error()?.toKString().orEmpty()
 
+/** audio.cpp's name for a model family (`family_hint`, and the prefix of its session options). */
+internal enum class ModelFamily(val cName: String) {
+    IndexTts("index_tts2"),
+
+    /** Mel-Band RoFormer, which separates the vocals of a recording from the rest. */
+    Separation("mel_band_roformer"),
+
+    /** MOSS-Transcribe-Diarize, which transcribes with speakers and times. */
+    Transcribe("moss_transcribe_diarize"),
+    MusicDetector("ced"),
+    VoiceActivity("silero_vad"),
+}
+
+/** Where audio.cpp runs a model. */
+internal enum class Backend(val cName: String) { Vulkan("vulkan"), Cpu("cpu") }
+
 /** Where a model is and how it runs. */
 internal class ModelOptions(
     /** The model's GGUF, or the directory of its GGUF. */
     val modelPath: String,
-    /** audio.cpp's name for the model family, e.g. `index_tts2`. */
-    val family: String,
-    /** `vulkan` or `cpu`. */
-    val backend: String,
+    val family: ModelFamily,
+    val backend: Backend,
     val threads: Int,
 )
 
@@ -143,7 +163,7 @@ private fun open(options: ModelOptions, task: String, mode: String, sessionOptio
     var session: CPointer<audiocpp_session>? = null
     try {
         val config = alloc<audiocpp_model_config>()
-        config.family_hint = options.family.cstr.ptr
+        config.family_hint = options.family.cName.cstr.ptr
         config.config_id = null
         config.weight_id = null
         config.model_spec_override = null
@@ -152,7 +172,7 @@ private fun open(options: ModelOptions, task: String, mode: String, sessionOptio
         model = modelOut.value ?: throw AudioCppException("audiocpp_model_load returned no model")
 
         val backend = alloc<audiocpp_backend_config>()
-        backend.backend = options.backend.cstr.ptr
+        backend.backend = options.backend.cName.cstr.ptr
         backend.device = 0
         backend.threads = options.threads
         // audio.cpp copies the options into the session, so they are freed right after.
@@ -302,7 +322,7 @@ internal class SpeechModel(options: ModelOptions) : Loaded(options, "tts") {
 
 /** A source separation model (Mel-Band RoFormer) with one session. */
 internal class VoiceSeparator(options: ModelOptions, overlap: Int? = null) :
-    Loaded(options, "sep", sessionOptions = if (overlap == null) emptyMap() else mapOf("${options.family}.num_overlap" to overlap.toString())) {
+    Loaded(options, "sep", sessionOptions = if (overlap == null) emptyMap() else mapOf("${options.family.cName}.num_overlap" to overlap.toString())) {
     /**
      * The vocals of `mixture`, which must have the model's sample rate (44.1 kHz) and one or two channels, with the
      * model's channel count. Blocks until the whole recording is done.
@@ -404,28 +424,29 @@ internal class Transcriber(options: ModelOptions) : Loaded(options, "asr", "stre
             return memScoped {
                 val out = alloc<CPointerVar<cnames.structs.audiocpp_event>>()
                 val text = alloc<CPointerVar<kotlinx.cinterop.ByteVar>>()
-                while (true) {
-                    if (abort.raised) throw AbortedException()
-                    val status = audiocpp_stream_next_event(session, out.ptr)
-                    if (status != 0u) {
-                        // The one failure that leaves a usable transcript: the model went on past its budget.
-                        if ("reached max_tokens" in lastError()) return@memScoped TranscriptEnd.MaxTokens
-                        check(status, "audiocpp_stream_next_event")
-                    }
-                    val event = out.value ?: return@memScoped TranscriptEnd.Finished
-                    var piece = ""
-                    try {
-                        val result = audiocpp_event_as_result(event)
-                        if (result != null && audiocpp_result_text(result, text.ptr, null) == 0u) {
-                            piece = text.value?.toKString().orEmpty()
+                fun events(): TranscriptEnd {
+                    while (true) {
+                        if (abort.raised) throw AbortedException()
+                        val status = audiocpp_stream_next_event(session, out.ptr)
+                        if (status != 0u) {
+                            // The one failure that leaves a usable transcript: the model went on past its budget.
+                            if ("reached max_tokens" in lastError()) return TranscriptEnd.MaxTokens
+                            check(status, "audiocpp_stream_next_event")
                         }
-                    } finally {
-                        audiocpp_event_free(event)
+                        val event = out.value ?: return TranscriptEnd.Finished
+                        var piece = ""
+                        try {
+                            val result = audiocpp_event_as_result(event)
+                            if (result != null && audiocpp_result_text(result, text.ptr, null) == 0u) {
+                                piece = text.value?.toKString().orEmpty()
+                            }
+                        } finally {
+                            audiocpp_event_free(event)
+                        }
+                        if (piece.isNotEmpty() && !onText(piece)) return TranscriptEnd.Stopped
                     }
-                    if (piece.isNotEmpty() && !onText(piece)) return@memScoped TranscriptEnd.Stopped
                 }
-                @Suppress("UNREACHABLE_CODE")
-                TranscriptEnd.Finished
+                events()
             }
         } finally {
             // Frees the model's cache of this recording, however the stream ended.

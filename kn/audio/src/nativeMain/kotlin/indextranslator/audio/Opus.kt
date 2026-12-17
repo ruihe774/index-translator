@@ -19,7 +19,6 @@ import indextranslator.audio.opus.opus_strerror
 import cnames.structs.OpusDecoder
 import cnames.structs.OpusEncoder
 import kotlinx.cinterop.CPointer
-import kotlinx.cinterop.get
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
@@ -31,11 +30,14 @@ import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.nativeHeap
+import kotlinx.cinterop.readBytes
+import kotlinx.cinterop.free
 
 /** libopus refused a call. */
 class OpusException(message: String) : Exception(message)
 
-private fun check(what: String, status: Int): Int {
+private fun requireOk(what: String, status: Int): Int {
     if (status < 0) throw OpusException("$what: ${opus_strerror(status)?.toKString() ?: status}")
     return status
 }
@@ -60,6 +62,9 @@ class OpusFrameEncoder(
 ) : AutoCloseable {
     private var encoder: CPointer<OpusEncoder>?
 
+    /** The output buffer of every [encode], allocated once. */
+    private var packet: CPointer<UByteVar>? = nativeHeap.allocArray<UByteVar>(MAX_PACKET)
+
     /** The samples the encoder delays its output by, which a decoder drops (Ogg's pre-skip). */
     val lookahead: Int
 
@@ -67,17 +72,17 @@ class OpusFrameEncoder(
         encoder = memScoped {
             val error = alloc<IntVar>()
             val created = opus_encoder_create(sampleRate, channels, OPUS_APPLICATION_RESTRICTED_CELT, error.ptr)
-            check("opus_encoder_create", error.value)
+            requireOk("opus_encoder_create", error.value)
             created ?: throw OpusException("opus_encoder_create returned no encoder")
         }
         try {
             // opus_encoder_ctl is variadic; its one extra argument here is an int, or a pointer to one for the getters.
-            check("opus_encoder_ctl(bitrate)", opus_encoder_ctl(live(), OPUS_SET_BITRATE_REQUEST, bitrate))
-            check("opus_encoder_ctl(complexity)", opus_encoder_ctl(live(), OPUS_SET_COMPLEXITY_REQUEST, complexity))
-            check("opus_encoder_ctl(bandwidth)", opus_encoder_ctl(live(), OPUS_SET_BANDWIDTH_REQUEST, bandwidth))
+            requireOk("opus_encoder_ctl(bitrate)", opus_encoder_ctl(live(), OPUS_SET_BITRATE_REQUEST, bitrate))
+            requireOk("opus_encoder_ctl(complexity)", opus_encoder_ctl(live(), OPUS_SET_COMPLEXITY_REQUEST, complexity))
+            requireOk("opus_encoder_ctl(bandwidth)", opus_encoder_ctl(live(), OPUS_SET_BANDWIDTH_REQUEST, bandwidth))
             lookahead = memScoped {
                 val out = alloc<IntVar>()
-                check("OPUS_GET_LOOKAHEAD", opus_encoder_ctl(live(), OPUS_GET_LOOKAHEAD_REQUEST, out.ptr))
+                requireOk("OPUS_GET_LOOKAHEAD", opus_encoder_ctl(live(), OPUS_GET_LOOKAHEAD_REQUEST, out.ptr))
                 out.value
             }
         } catch (e: Throwable) {
@@ -89,17 +94,19 @@ class OpusFrameEncoder(
     private fun live(): CPointer<OpusEncoder> = encoder ?: throw OpusException("the Opus encoder was destroyed")
 
     /** One packet of `frame`: interleaved samples in -1 to 1, a frame size Opus allows (2.5 to 120 ms). */
-    fun encode(frame: FloatArray): ByteArray = memScoped {
-        val packet = allocArray<UByteVar>(MAX_PACKET)
+    fun encode(frame: FloatArray): ByteArray {
+        val packet = packet ?: throw OpusException("the Opus encoder was destroyed")
         val length = frame.usePinned { pinned ->
-            check("opus_encode_float", opus_encode_float(live(), pinned.addressOf(0), frame.size / channels, packet, MAX_PACKET))
+            requireOk("opus_encode_float", opus_encode_float(live(), pinned.addressOf(0), frame.size / channels, packet, MAX_PACKET))
         }
-        ByteArray(length) { packet[it].toByte() }
+        return packet.readBytes(length)
     }
 
     override fun close() {
         encoder?.let { opus_encoder_destroy(it) }
         encoder = null
+        packet?.let { nativeHeap.free(it) }
+        packet = null
     }
 }
 
@@ -112,7 +119,7 @@ class OpusFrameDecoder(sampleRate: Int, private val channels: Int) : AutoCloseab
         decoder = memScoped {
             val error = alloc<IntVar>()
             val created = opus_decoder_create(sampleRate, channels, error.ptr)
-            check("opus_decoder_create", error.value)
+            requireOk("opus_decoder_create", error.value)
             created ?: throw OpusException("opus_decoder_create returned no decoder")
         }
     }
@@ -122,7 +129,7 @@ class OpusFrameDecoder(sampleRate: Int, private val channels: Int) : AutoCloseab
         val handle = decoder ?: throw OpusException("the Opus decoder was destroyed")
         val samples = packet.usePinned { input ->
             pcm.usePinned { output ->
-                check("opus_decode_float", opus_decode_float(handle, input.addressOf(0).reinterpret(), packet.size, output.addressOf(0), MAX_FRAME, 0))
+                requireOk("opus_decode_float", opus_decode_float(handle, input.addressOf(0).reinterpret(), packet.size, output.addressOf(0), MAX_FRAME, 0))
             }
         }
         return pcm.copyOf(samples * channels)

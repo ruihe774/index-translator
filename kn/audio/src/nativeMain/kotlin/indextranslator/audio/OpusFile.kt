@@ -20,8 +20,8 @@ private fun ByteArray.isOgg() = size >= 4 && this[0] == 0x4f.toByte() && this[1]
 
 /** The format and length of an Ogg Opus file, from its pages, without decoding. Throws [UnusableAudio]. */
 fun readOggOpusInfo(bytes: ByteArray): WavInfo {
-    val (head, _, frames) = demuxOggOpus(bytes).let { Triple(it.head, it.packets, it.frames) }
-    return WavInfo(OPUS_RATE, head.channels, frames)
+    val ogg = demuxOggOpus(bytes)
+    return WavInfo(OPUS_RATE, ogg.head.channels, ogg.frames)
 }
 
 /**

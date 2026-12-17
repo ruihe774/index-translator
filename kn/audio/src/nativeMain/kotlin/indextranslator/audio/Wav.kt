@@ -44,7 +44,21 @@ internal fun ByteArray.i16le(at: Int): Int = (u16le(at) shl 16) shr 16
 internal fun ByteArray.i32le(at: Int): Int = u16le(at) or (u16le(at + 2) shl 16)
 internal fun ByteArray.u32le(at: Int): Long = i32le(at).toLong() and 0xffffffffL
 
-private fun ByteArray.tag(at: Int): String = CharArray(4) { Char(u8(at + it)) }.concatToString()
+internal fun ByteArray.ascii(from: Int, to: Int): String = CharArray(to - from) { Char(u8(from + it)) }.concatToString()
+
+private fun ByteArray.tag(at: Int): String = ascii(at, at + 4)
+
+internal fun ByteArray.put16(at: Int, v: Int) {
+    this[at] = v.toByte()
+    this[at + 1] = (v shr 8).toByte()
+}
+
+internal fun ByteArray.put32(at: Int, v: Int) {
+    put16(at, v)
+    put16(at + 2, v ushr 16)
+}
+
+internal fun ByteArray.putAscii(at: Int, s: String) = s.forEachIndexed { i, c -> this[at + i] = c.code.toByte() }
 
 /** How the samples of a WAV file are laid out. */
 private class WavLayout(val info: WavInfo, val format: Int, val bits: Int, val body: Int) {
@@ -160,33 +174,24 @@ fun normalizeLoudness(pcm: Pcm, relative: Boolean = false): Pcm {
 }
 
 /** A float sample (clamped to -1 to 1) as a 16-bit one, rounded. */
-fun floatToInt16(s: Float): Int = (s.coerceIn(-1f, 1f) * 32767.0).roundToInt()
+fun floatToInt16(s: Float): Int = if (s.isNaN()) 0 else (s.coerceIn(-1f, 1f) * 32767.0).roundToInt()
 
 /** A WAV file with 16-bit PCM samples. */
 fun writeWav(pcm: Pcm): ByteArray {
     val bytes = pcm.samples.size * 2
     val out = ByteArray(44 + bytes)
-    fun put16(at: Int, v: Int) {
-        out[at] = v.toByte()
-        out[at + 1] = (v shr 8).toByte()
-    }
-    fun put32(at: Int, v: Int) {
-        put16(at, v)
-        put16(at + 2, v ushr 16)
-    }
-    fun ascii(at: Int, s: String) = s.forEachIndexed { i, c -> out[at + i] = c.code.toByte() }
-    ascii(0, "RIFF")
-    put32(4, 36 + bytes)
-    ascii(8, "WAVEfmt ")
-    put32(16, 16)
-    put16(20, FORMAT_PCM)
-    put16(22, pcm.channels)
-    put32(24, pcm.sampleRate)
-    put32(28, pcm.sampleRate * pcm.channels * 2)
-    put16(32, pcm.channels * 2)
-    put16(34, 16)
-    ascii(36, "data")
-    put32(40, bytes)
-    for (i in pcm.samples.indices) put16(44 + i * 2, floatToInt16(pcm.samples[i]))
+    out.putAscii(0, "RIFF")
+    out.put32(4, 36 + bytes)
+    out.putAscii(8, "WAVEfmt ")
+    out.put32(16, 16)
+    out.put16(20, FORMAT_PCM)
+    out.put16(22, pcm.channels)
+    out.put32(24, pcm.sampleRate)
+    out.put32(28, pcm.sampleRate * pcm.channels * 2)
+    out.put16(32, pcm.channels * 2)
+    out.put16(34, 16)
+    out.putAscii(36, "data")
+    out.put32(40, bytes)
+    for (i in pcm.samples.indices) out.put16(44 + i * 2, floatToInt16(pcm.samples[i]))
     return out
 }

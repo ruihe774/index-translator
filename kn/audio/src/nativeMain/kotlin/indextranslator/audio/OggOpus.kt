@@ -28,18 +28,6 @@ internal fun oggCrc(data: ByteArray, from: Int = 0, to: Int = data.size, crc: In
     return c
 }
 
-private fun ByteArray.put16(at: Int, v: Int) {
-    this[at] = v.toByte()
-    this[at + 1] = (v shr 8).toByte()
-}
-
-private fun ByteArray.put32(at: Int, v: Int) {
-    put16(at, v)
-    put16(at + 2, v ushr 16)
-}
-
-private fun ByteArray.putAscii(at: Int, s: String) = s.forEachIndexed { i, c -> this[at + i] = c.code.toByte() }
-
 /**
  * `header()` once, `addPacket()` for each packet in order (it returns bytes whenever a page is complete), then
  * `finish()`. Everything returned, in order, is a valid `.opus` file.
@@ -198,8 +186,6 @@ class OggOpus(
     /** Samples per channel at 48 kHz the stream plays: from its last granule position, pre-skip left out. */
     val frames: Int,
 )
-
-private fun ByteArray.ascii(from: Int, to: Int): String = CharArray(to - from) { Char(u8(from + it)) }.concatToString()
 
 private fun parseHead(packet: ByteArray): OpusHead {
     if (packet.size < 19 || packet.ascii(0, 8) != "OpusHead") throw UnusableAudio("the Ogg file does not hold Opus")

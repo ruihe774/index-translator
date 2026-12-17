@@ -14,6 +14,7 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 import platform.posix.EINTR
+import platform.posix.O_CLOEXEC
 import platform.posix.O_CREAT
 import platform.posix.O_EXCL
 import platform.posix.O_RDWR
@@ -82,7 +83,7 @@ class AnonymousFile private constructor(val fd: Int) : AutoCloseable {
         /** A new file in `dir` holding `bytes`; throws when it cannot be made or written there. */
         private fun writeIn(dir: String, bytes: ByteArray): AnonymousFile {
             val path = "$dir/index-translator-${Uuid.random()}"
-            val fd = open(path, O_RDWR or O_CREAT or O_EXCL, 0b110_000_000)
+            val fd = open(path, O_RDWR or O_CREAT or O_EXCL or O_CLOEXEC, 0b110_000_000)
             if (fd < 0) throw fail("cannot create $path: ${reason()}")
             try {
                 unlink(path)

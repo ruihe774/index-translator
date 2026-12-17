@@ -188,7 +188,6 @@ private const val MAX_UNFINISHED = 1000
 // MOSS writes `[start][Sxx]text[end]` segments one after another, times in seconds; the pattern is audio.cpp's.
 private const val NUMBER = "([0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)"
 private val SEGMENT = Regex("\\[$NUMBER]\\s*\\[(S[0-9]+)]([\\s\\S]*?)\\[$NUMBER](?=\\s*(?:\\[|\\z))")
-private val OPENS_SEGMENT = Regex("^\\s*\\[")
 
 /**
  * Reads MOSS's output while it is written: [push] takes each new piece of text and answers the segments it
@@ -198,9 +197,6 @@ private val OPENS_SEGMENT = Regex("^\\s*\\[")
 class SegmentReader {
     private val text = StringBuilder()
 
-    /** Where the first segment not yet answered begins. */
-    private var done = 0
-
     fun push(piece: String): List<Segment> {
         text.append(piece)
         return take(final = false)
@@ -209,24 +205,32 @@ class SegmentReader {
     fun end(): List<Segment> = take(final = true)
 
     /** Whether the segment being written never ends (MOSS caught in a loop inside one), so it should be stopped. */
-    val runaway: Boolean get() = text.length - done > MAX_UNFINISHED
+    val runaway: Boolean get() = text.length > MAX_UNFINISHED
 
     private fun take(final: Boolean): List<Segment> {
         val out = mutableListOf<Segment>()
-        val all = text.toString()
-        var from = done
+        // [text] holds only what is not answered yet: the consumed prefix is dropped below, so each piece costs its own
+        // length (plus the open segment's), not the transcript's.
+        var from = 0
         while (true) {
-            val m = SEGMENT.find(all, from) ?: break
+            val m = SEGMENT.find(text, from) ?: break
             val after = m.range.last + 1
-            if (!final && !OPENS_SEGMENT.containsMatchIn(all.substring(after))) break
-            done = after
+            if (!final && !opensSegment(text, after)) break
             from = after
             val start = m.groupValues[1].toDouble()
             val end = m.groupValues[4].toDouble()
             val body = m.groupValues[3].trim()
             if (end >= start && body.isNotEmpty()) out += Segment(start, end, m.groupValues[2], body)
         }
+        text.deleteRange(0, from)
         return out
+    }
+
+    /** Whether the text from `at` is whitespace and then `[`. */
+    private fun opensSegment(s: CharSequence, at: Int): Boolean {
+        var i = at
+        while (i < s.length && s[i].isWhitespace()) i++
+        return i < s.length && s[i] == '['
     }
 }
 

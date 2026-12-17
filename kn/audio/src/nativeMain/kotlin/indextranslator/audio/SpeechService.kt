@@ -26,7 +26,6 @@ import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +40,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.withContext
-import kotlinx.cinterop.toKString
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -52,15 +50,8 @@ import kotlin.uuid.Uuid
 /** CPU threads for the parts of the model that do not run on the GPU. */
 private const val THREADS = 4
 
-/** audio.cpp's name for the IndexTTS-2 family of models. */
-private const val FAMILY = "index_tts2"
-
-/** audio.cpp's name for the Mel-Band RoFormer family, which separates the vocals of a recording from the rest. */
-private const val SEPARATION_FAMILY = "mel_band_roformer"
-
-/** audio.cpp's name for MOSS-Transcribe-Diarize, which transcribes with speakers and times. */
-private const val TRANSCRIBE_FAMILY = "moss_transcribe_diarize"
-private const val MUSIC_FAMILY = "ced"
+/** What a voice id has between words, which its name shows as spaces. */
+private val VOICE_SEPARATORS = Regex("[_-]+")
 
 /** The file of Silero VAD's weights, which `zigbuild_audiocpp.ts` copies next to the library. */
 private const val SILERO_WEIGHTS = "silero_vad_16k.safetensors"
@@ -88,10 +79,10 @@ private class Upload(val name: String, val file: AnonymousFile) {
 /** The thread that owns libaudiocpp, started by the first request. */
 @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
 private class SpeechThread : AutoCloseable {
-    val dispatcher: CoroutineDispatcher = newSingleThreadContext("speech")
+    val dispatcher = newSingleThreadContext("speech")
     val worker = SpeechWorker()
 
-    override fun close() = (dispatcher as kotlinx.coroutines.CloseableCoroutineDispatcher).close()
+    override fun close() = dispatcher.close()
 }
 
 class SpeechService(private val config: Config, private val scope: CoroutineScope) {
@@ -117,16 +108,16 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
         model = "speech model",
         idleUnload = config.speechIdleUnload,
         missing = ::missing,
-        load = { onThread { load(options(config.speechModelDir, FAMILY)) } },
+        load = { onThread { load(options(config.speechModelDir, ModelFamily.IndexTts)) } },
         unload = { onThread { unload() } },
     )
 
     private fun backend() = when (config.speechBackend) {
-        SpeechBackend.Vulkan -> "vulkan"
-        SpeechBackend.Cpu -> "cpu"
+        SpeechBackend.Vulkan -> Backend.Vulkan
+        SpeechBackend.Cpu -> Backend.Cpu
     }
 
-    private fun options(path: Path, family: String, backend: String = backend()) =
+    private fun options(path: Path, family: ModelFamily, backend: Backend = backend()) =
         ModelOptions(path.toString(), family, backend, THREADS)
 
     /** Runs `block` on the speech thread. What it throws that is not a cancellation is a [SpeechException]. */
@@ -162,7 +153,7 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
             .sorted()
             .map { file ->
                 val id = file.removeSuffix(".wav")
-                Voice(id, id.replace(Regex("[_-]+"), " ").replaceFirstChar { it.uppercase() })
+                Voice(id, id.replace(VOICE_SEPARATORS, " ").replaceFirstChar { it.uppercase() })
             }
         val uploaded = synchronized(lock) { uploads.map { (id, upload) -> Voice(id, upload.name) } }
         return installed + uploaded
@@ -243,7 +234,7 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
         val path = separationModel() ?: throw SeparationException("the separation model is gone")
         val started = TimeSource.Monotonic.markNow()
         val vocals = try {
-            onThread { separate(options(path, SEPARATION_FAMILY), wav) }
+            onThread { separate(options(path, ModelFamily.Separation), wav) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -268,40 +259,11 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
      * for the engine to confirm before it throws, so the line is not given to the next one beside a run still going.
      */
     suspend fun transcribe(request: TranscribeRequest, onProgress: (TranscribeProgress) -> Unit): Transcribed = alone {
-        val modelPath = findTranscribeModel(config)
-        val problem = transcribeProblem()
-        if (problem != null || modelPath == null) throw SpeechException(problem ?: "the transcription model is gone")
-        val separation = if (request.separate == SeparateMode.Off) null else findSeparationModel(config)
-        val musicModel = Path(config.transcribeModelDir, MUSIC_MODEL_FILE)
-        if (request.separate == SeparateMode.On && separation == null) throw SeparationException("the separation model is gone")
-        val models = TranscribeModels(
-            transcriber = options(modelPath, TRANSCRIBE_FAMILY),
-            voiceActivity = options(Path(sileroDirectory(), SILERO_WEIGHTS), "silero_vad", "cpu"),
-            separator = separation?.let { options(it, SEPARATION_FAMILY) },
-            // Without CED, `auto` separates whenever the separation model is installed.
-            musicDetector = if (request.separate == SeparateMode.Auto && musicModel.exists()) options(musicModel, MUSIC_FAMILY, "cpu") else null,
-        )
+        val models = transcribeModels(request)
         val started = TimeSource.Monotonic.markNow()
         val flag = AbortFlag()
-        val speech = thread
-        // Not a child of the caller: it must run to the engine's confirmation even when the caller is cancelled.
-        val run = scope.async(speech.dispatcher) {
-            try {
-                speech.worker.guarded { transcribe(models, request.file, flag, onProgress) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: SpeechException) {
-                throw SpeechException("the transcription failed: ${e.message}")
-            }
-        }
         try {
-            val result = try {
-                run.await()
-            } catch (e: CancellationException) {
-                flag.raise()
-                withContext(NonCancellable) { run.join() }
-                throw e
-            }
+            val result = runToConfirmation(flag) { transcribe(models, request.file, flag, onProgress) }
             log(
                 "speech",
                 (if (result != null) "recording of ${kotlin.math.round(result.duration).toLong()} s transcribed" else "transcription stopped") +
@@ -310,6 +272,51 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
             result ?: throw Cancelled()
         } finally {
             flag.close()
+        }
+    }
+
+    /** The models a transcription of `request` loads. Throws [SpeechException] (or [SeparationException]) when one is missing. */
+    private fun transcribeModels(request: TranscribeRequest): TranscribeModels {
+        val modelPath = findTranscribeModel(config)
+        val problem = transcribeProblem()
+        if (problem != null || modelPath == null) throw SpeechException(problem ?: "the transcription model is gone")
+        val separation = if (request.separate == SeparateMode.Off) null else findSeparationModel(config)
+        val musicModel = Path(config.transcribeModelDir, MUSIC_MODEL_FILE)
+        if (request.separate == SeparateMode.On && separation == null) throw SeparationException("the separation model is gone")
+        return TranscribeModels(
+            transcriber = options(modelPath, ModelFamily.Transcribe),
+            voiceActivity = options(Path(sileroDirectory(), SILERO_WEIGHTS), ModelFamily.VoiceActivity, Backend.Cpu),
+            separator = separation?.let { options(it, ModelFamily.Separation) },
+            // Without CED, `auto` separates whenever the separation model is installed.
+            musicDetector = if (request.separate == SeparateMode.Auto && musicModel.exists()) {
+                options(musicModel, ModelFamily.MusicDetector, Backend.Cpu)
+            } else {
+                null
+            },
+        )
+    }
+
+    /**
+     * Runs `block` on the speech thread, not as a child of the caller: it must run to the engine's confirmation even
+     * when the caller is cancelled, which raises `flag` and waits for `block` to end before it rethrows.
+     */
+    private suspend fun <T> runToConfirmation(flag: AbortFlag, block: SpeechWorker.() -> T): T {
+        val speech = thread
+        val run = scope.async(speech.dispatcher) {
+            try {
+                speech.worker.guarded(block)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SpeechException) {
+                throw SpeechException("the transcription failed: ${e.message}")
+            }
+        }
+        try {
+            return run.await()
+        } catch (e: CancellationException) {
+            flag.raise()
+            withContext(NonCancellable) { run.join() }
+            throw e
         }
     }
 
