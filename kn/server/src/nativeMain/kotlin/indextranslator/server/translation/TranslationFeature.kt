@@ -19,6 +19,7 @@ import indextranslator.core.unavailable
 import indextranslator.core.withTicket
 import indextranslator.core.present
 import indextranslator.llama.LlamaEngine
+import indextranslator.server.untilClientGone
 import indextranslator.server.Emitter
 import indextranslator.server.Jobs
 import indextranslator.server.emit

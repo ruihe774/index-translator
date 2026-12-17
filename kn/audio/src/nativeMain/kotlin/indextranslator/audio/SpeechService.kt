@@ -396,8 +396,8 @@ private fun <T> SpeechWorker.guarded(block: SpeechWorker.() -> T): T = try {
 }
 
 /**
- * The directory of libaudiocpp, where its Silero weights are: found from the library mapped into this process, else
- * `AUDIO_DIR`, else `vendor/audio.cpp` of the repository the server runs from.
+ * The directory of libaudiocpp, where its Silero weights are: that of the library mapped into this process (it is
+ * linked at build time, so it is there from the start), else `vendor/audio.cpp` of the repository the server runs from.
  */
 private fun sileroDirectory(): Path {
     val mapped = try {
@@ -408,11 +408,6 @@ private fun sileroDirectory(): Path {
     } catch (_: Exception) {
         null
     }
-    val candidates = listOfNotNull(
-        mapped,
-        platform.posix.getenv("AUDIO_DIR")?.toKString(),
-        "../vendor/audio.cpp",
-        "vendor/audio.cpp",
-    ).map(::Path)
+    val candidates = listOfNotNull(mapped, "../vendor/audio.cpp", "vendor/audio.cpp").map(::Path)
     return candidates.firstOrNull { Path(it, SILERO_WEIGHTS).exists() } ?: candidates.first()
 }
