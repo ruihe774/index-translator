@@ -37,7 +37,12 @@ fun readOggOpus(bytes: ByteArray): Pcm {
         var at = 0
         for (packet in ogg.packets) {
             if (at >= samples.size) break
-            var pcm = decoder.decode(packet)
+            // A packet whose table of contents was fine can still be one libopus refuses
+            val pcm = try {
+                decoder.decode(packet)
+            } catch (e: OpusException) {
+                throw UnusableAudio("the Opus audio is damaged (${e.message})")
+            }
             var from = 0
             if (skip > 0) {
                 val dropped = minOf(skip, pcm.size)

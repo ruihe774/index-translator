@@ -146,8 +146,7 @@ internal class Translator(
                 mapOf("retry-after" to "2"),
             )
         }
-        val counter = host.loaded
-        if (host.state !is ModelHost.State.Ready || counter == null) throw notReady()
+        val counter = (host.state as? ModelHost.State.Ready)?.model ?: throw notReady()
         val promptTokens = try {
             engine.countTokens(request.promptText)
         } catch (_: EngineException) {

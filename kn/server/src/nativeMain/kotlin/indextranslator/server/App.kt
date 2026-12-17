@@ -14,6 +14,7 @@ import indextranslator.core.Line
 import indextranslator.core.hostAllowed
 import indextranslator.core.hostRules
 import indextranslator.core.invalid
+import indextranslator.core.log
 import indextranslator.core.notFound
 import indextranslator.core.originAllowed
 import indextranslator.core.sameOrigin
@@ -55,6 +56,11 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import platform.posix._exit
+import platform.posix.fflush
 
 /** Everything the routes call, built once per server. */
 class App(val config: Config) {
@@ -88,12 +94,32 @@ class App(val config: Config) {
     }
 }
 
+/**
+ * How long the engines get to stop. A transcription inside a step that cannot be stopped (CED, a separation, Silero,
+ * MOSS's prefill) would otherwise hold a SIGTERM for minutes; past this the process exits without freeing them.
+ */
+private val SHUTDOWN_LIMIT = 10.seconds
+
+/**
+ * Stops `app`, or exits the process once `limit` has passed. `_exit`, not `exit`: the engines' threads are still
+ * running native code, and the libraries' exit handlers would free what they use.
+ */
+private fun stopWithin(app: App, limit: Duration) = runBlocking {
+    log("server", "shutting down")
+    val stopping = launch(Dispatchers.Default) { app.stop() }
+    if (withTimeoutOrNull(limit) { stopping.join() } == null) {
+        log("server", "the engines are still busy after $limit; exiting without freeing them")
+        fflush(null)
+        _exit(0)
+    }
+}
+
 fun Application.indexTranslator(app: App) {
     install(ContentNegotiation) { json(ApiJson) }
     install(StatusPages) {
         exception<Throwable> { call, cause -> call.respondError(cause) }
     }
-    monitor.subscribe(ApplicationStopped) { runBlocking { app.stop() } }
+    monitor.subscribe(ApplicationStopped) { stopWithin(app, SHUTDOWN_LIMIT) }
     // Load the default model before the first request arrives; requests that come earlier wait in line.
     app.translation.start()
 

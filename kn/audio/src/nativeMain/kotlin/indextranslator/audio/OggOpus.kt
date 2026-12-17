@@ -277,5 +277,8 @@ fun demuxOggOpus(bytes: ByteArray): OggOpus {
     if (last < 0 || last > total) throw UnusableAudio("the Ogg granule positions do not match the audio")
     val frames = last - head.preSkip
     if (packets.isEmpty() || frames < 1) throw UnusableAudio("the Ogg Opus file has no audio")
+    // Hours of audio, far past any limit; small packets can claim it in a file of a megabyte
+    if (frames > Int.MAX_VALUE) throw UnusableAudio("the Ogg Opus file is too long")
+    // Hours of audio, far past any limit; small packets can claim it in a file of a megabyte
     return OggOpus(head, packets, frames.toInt())
 }

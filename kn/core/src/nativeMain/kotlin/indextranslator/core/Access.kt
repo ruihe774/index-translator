@@ -35,7 +35,8 @@ private fun isIpName(name: String) = ':' in name || name.all { it.isDigit() || i
 private fun splitHostPort(value: String): Pair<String, Int?>? {
     if (value.count { it == ':' } > 1 && !value.startsWith("[")) return value to null
     val m = HOST_PORT.matchEntire(value) ?: return null
-    return m.groupValues[1] to m.groups[2]?.value?.toIntOrNull()
+    // A port past Int's range is a port above 65535 all the same, not no port
+    return m.groupValues[1] to m.groups[2]?.value?.let { it.toIntOrNull() ?: Int.MAX_VALUE }
 }
 
 /** `*.name` matches any subdomain of `name` at any depth, not `name` itself. */

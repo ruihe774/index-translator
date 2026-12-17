@@ -59,12 +59,15 @@ internal class ModelHost(
 
     private suspend fun replace(model: ModelSpec) {
         if ((state as? State.Ready)?.model?.id == model.id) return
-        state = State.Stopped
-        engine.unload()
+        // Loading for the whole swap, as /health shows it: the engine frees the old model itself before it loads
         state = State.Loading(model)
         try {
             val path = Path(config.modelsDir, model.file)
-            if (!path.exists()) throw EngineException("model not found at $path; $FETCH_ADVICE")
+            if (!path.exists()) {
+                // Nothing stays loaded behind a failed swap, as when the load itself fails
+                engine.unload()
+                throw EngineException("model not found at $path; $FETCH_ADVICE")
+            }
             engine.load(
                 ModelOptions(
                     path = path.toString(),

@@ -218,4 +218,22 @@ class OggOpusTest {
         )
         for ((accept, weight) in cases) assertEquals(weight, acceptWeight(accept, "audio/ogg"), "$accept")
     }
+
+    @Test
+    fun a_length_past_an_int_is_refused_not_wrapped() {
+        // 120 ms packets of two bytes (configuration 31, code 3, six frames): a megabyte claims over 12 hours
+        val packet = byteArrayOf(((31 shl 3) or 3).toByte(), 6)
+        val count = 372_829
+        val granule = Int.MAX_VALUE.toLong() + 312 + 1_000
+        var out = headers()
+        var sequence = 2
+        var left = count
+        while (left > 0) {
+            val n = minOf(255, left)
+            out += page(ByteArray(2 * n) { packet[it % 2] }, List(n) { 2 }, sequence++, granule = granule)
+            left -= n
+        }
+        val e = assertFailsWith<UnusableAudio> { readOggOpusInfo(out) }
+        assertTrue("too long" in e.message!!, e.message)
+    }
 }

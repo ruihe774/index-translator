@@ -101,15 +101,19 @@ fun validateSample(wav: ByteArray): Pcm {
  * Throws [UnusableAudio].
  */
 fun opusSampleToWav(bytes: ByteArray): ByteArray {
+    val info = try {
+        readOggOpusInfo(bytes)
+    } catch (e: UnusableAudio) {
+        throw cannotUse("sample", e)
+    }
+    val seconds = info.frames.toDouble() / info.sampleRate
+    if (seconds > MAX_SAMPLE_SECONDS) {
+        throw UnusableAudio("the sample is too long (${fixed(seconds, 1)} s; at most $MAX_SAMPLE_SECONDS s)")
+    }
     val pcm = try {
-        val info = readOggOpusInfo(bytes)
-        val seconds = info.frames.toDouble() / info.sampleRate
-        if (seconds > MAX_SAMPLE_SECONDS) {
-            throw UnusableAudio("the sample is too long (${fixed(seconds, 1)} s; at most $MAX_SAMPLE_SECONDS s)")
-        }
         readOggOpus(bytes)
     } catch (e: UnusableAudio) {
-        throw if (e.message?.startsWith("the sample is too long") == true) e else cannotUse("sample", e)
+        throw cannotUse("sample", e)
     }
     // Cut to the decoded length at the new rate: the resampler may give a sample or two more.
     val frames = (pcm.frames.toDouble() * (SAMPLE_RATE.toDouble() / pcm.sampleRate)).roundToLong().toInt()

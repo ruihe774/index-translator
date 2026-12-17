@@ -87,8 +87,9 @@ class TranscriptionFeature(
                 ApiException(413, ErrorCode.BodyTooLarge, "the recording is too large")
             }
             if (recording.isEmpty()) throw invalid("the body must be a WAV or Ogg Opus recording", "body")
+            // Up to 160 MiB to read, and for Ogg a CRC over all of it: not on the threads that serve the connections
             val duration = try {
-                validateRecording(recording, type)
+                withContext(Dispatchers.Default) { validateRecording(recording, type) }
             } catch (e: UnusableAudio) {
                 throw invalid(e.message ?: "the recording cannot be used", "body")
             }

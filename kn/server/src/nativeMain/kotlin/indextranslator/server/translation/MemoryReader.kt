@@ -19,14 +19,20 @@ private val MEMORY_WAIT = 500.milliseconds
 
 /**
  * One reading of the GPU memory, shared by whoever asks within a second, so polling `/health` does not queue a request
- * per call. The reading is taken on the engine thread, which a model load blocks: a caller gives it up after half a second.
+ * per call. The reading is taken on the engine thread, which a model load blocks: a caller gives it up after half a
+ * second, and the reading still waiting there is shared until it is answered, so a long load queues only one.
  */
-internal class MemoryReader(private val engine: LlamaEngine, private val scope: CoroutineScope) : SynchronizedObject() {
-    private var reading: Pair<TimeMark, Deferred<GpuMemory?>>? = null
+internal class MemoryReader(private val engine: LlamaEngine, private val scope: CoroutineScope) {
+    private class Reading(val at: TimeMark, val value: Deferred<GpuMemory?>) {
+        val usable: Boolean get() = !value.isCompleted || at.elapsedNow() <= MEMORY_TTL
+    }
+
+    private val lock = SynchronizedObject()
+    private var reading: Reading? = null
 
     suspend fun read(): GpuMemory? {
-        val pending = synchronized(this) {
-            reading?.takeIf { it.first.elapsedNow() <= MEMORY_TTL }?.second
+        val pending = synchronized(lock) {
+            reading?.takeIf { it.usable }?.value
                 ?: scope.async {
                     try {
                         engine.gpuMemory()
@@ -35,7 +41,7 @@ internal class MemoryReader(private val engine: LlamaEngine, private val scope: 
                     } catch (_: Exception) {
                         null
                     }
-                }.also { reading = TimeSource.Monotonic.markNow() to it }
+                }.also { reading = Reading(TimeSource.Monotonic.markNow(), it) }
         }
         return withTimeoutOrNull(MEMORY_WAIT) { pending.await() }
     }
