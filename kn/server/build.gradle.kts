@@ -11,7 +11,7 @@ vendor {
 }
 
 /** docs/openapi.yaml as a constant, served by GET /api/v1/openapi.yaml; there is no file serving. */
-val generateSpec by tasks.registering {
+val generateSpec = tasks.register("generateSpec") {
     val spec = rootProject.file("../docs/openapi.yaml")
     val out = layout.buildDirectory.dir("generated/spec")
     inputs.file(spec)
