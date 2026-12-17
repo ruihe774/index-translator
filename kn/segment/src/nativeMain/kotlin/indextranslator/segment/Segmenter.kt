@@ -138,7 +138,16 @@ class ModelSlot internal constructor(
             ready()
             // Gone while the model was loading: the request is never sent.
             currentCoroutineContext().ensureActive()
-            return block()
+            return try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SegmentException) {
+                throw e
+            } catch (e: Exception) {
+                // The engine failed: 502 segment_error, as a failed load
+                throw SegmentException("the ${model.label} model failed: ${e.message}", e)
+            }
         } finally {
             release()
         }
@@ -173,6 +182,8 @@ class ModelSlot internal constructor(
         synchronized(this) {
             loaded = true
             failure = null
+            // The request that asked may have left during the load, and nothing else would start the idle timer
+            unloadWhenIdle()
         }
         log("segment", "${model.label} model ready (${started.elapsedNow().inWholeMilliseconds} ms, $threads threads)")
     }

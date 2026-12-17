@@ -100,13 +100,8 @@ class TranscriptionFeature(
                     call,
                     resumable = true,
                     enter = { onPosition -> line.enter(onPosition).also { queued = true } },
-                ) { ticket, emit ->
-                    try {
-                        run(TranscribeRequest(file, separate), duration, ticket, emit)
-                    } finally {
-                        file.close()
-                    }
-                }
+                    onEnd = file::close,
+                ) { ticket, emit -> run(TranscribeRequest(file, separate), duration, ticket, emit) }
             } finally {
                 // Refused before it started (a full line): nothing else will close the file.
                 if (!queued) file.close()

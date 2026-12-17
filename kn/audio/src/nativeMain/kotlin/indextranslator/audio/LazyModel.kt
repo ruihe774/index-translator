@@ -108,6 +108,8 @@ internal class LazyModel(
             synchronized(lock) {
                 isLoaded = true
                 failure = null
+                // The request that asked may have left during the load, and nothing else would start the idle timer
+                scheduleUnload()
             }
             log(tag, "$model ready (${started.elapsedNow().inWholeMilliseconds} ms)")
         }

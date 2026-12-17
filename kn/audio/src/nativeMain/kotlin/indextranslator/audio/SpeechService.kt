@@ -34,6 +34,8 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.withContext
 import kotlinx.cinterop.toKString
@@ -99,6 +101,9 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
      * it is over.
      */
     private var exclusive: CompletableDeferred<Unit>? = null
+
+    /** Utterances that found the model loaded and are being sent to the thread or run there; changed under [lock]. */
+    private val sending = MutableStateFlow(0)
 
     /** Uploaded voices: id to an anonymous file (gone with the process). Ids never become paths. */
     private val uploads = LinkedHashMap<String, Upload>()
@@ -211,6 +216,8 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
             other.await()
         }
         try {
+            // Utterances that found the model loaded run first: the thread would otherwise free it before they are posted.
+            sending.first { it == 0 }
             // A load in progress ends first, or it would report a model that is gone.
             model.settled()
             model.unloaded()
@@ -338,33 +345,42 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
     /** One utterance, once the model is loaded and no separation is under way. */
     private suspend fun runUtterance(request: SpeechRequest, abort: AbortFlag, started: () -> Unit): ByteArray {
         // The model is checked again after every wait: a separation or transcription that starts in between frees it.
-        do {
-            while (true) {
-                val current = synchronized(lock) { exclusive } ?: break
-                current.await()
+        // The last check counts the utterance in [sending] under the lock [alone] claims the GPU under, so no such job
+        // can free the model between the check and the post to the thread.
+        while (true) {
+            val other = synchronized(lock) { exclusive }
+            if (other != null) {
+                other.await()
+                continue
             }
             model.ready()
-        } while (synchronized(lock) { exclusive } != null || !model.loaded)
-        // Gone while the model was loading: the utterance is never sent.
-        if (abort.raised) throw Cancelled()
-        started()
-        val upload = synchronized(lock) { uploads[request.voice]?.also { it.users++ } }
-        if (upload == null && request.voice.startsWith(UPLOAD_PREFIX)) throw SpeechException("the voice was deleted")
-        val source = if (upload != null) {
-            VoiceSource.Upload(upload.file)
-        } else {
-            VoiceSource.Installed(Path(config.voicesDir, "${request.voice}.wav"))
+            val claimed = synchronized(lock) { (exclusive == null && model.loaded).also { if (it) sending.value++ } }
+            if (claimed) break
         }
-        val wav = try {
-            onThread { synthesize(request.text, request.lang, source, request.speed, abort) }
-        } finally {
-            if (upload != null) {
-                val last = synchronized(lock) { --upload.users == 0 && upload.deleted }
-                if (last) upload.file.close()
+        try {
+            // Gone while the model was loading: the utterance is never sent.
+            if (abort.raised) throw Cancelled()
+            started()
+            val upload = synchronized(lock) { uploads[request.voice]?.also { it.users++ } }
+            if (upload == null && request.voice.startsWith(UPLOAD_PREFIX)) throw SpeechException("the voice was deleted")
+            val source = if (upload != null) {
+                VoiceSource.Upload(upload.file)
+            } else {
+                VoiceSource.Installed(Path(config.voicesDir, "${request.voice}.wav"))
             }
+            val wav = try {
+                onThread { synthesize(request.text, request.lang, source, request.speed, abort) }
+            } finally {
+                if (upload != null) {
+                    val last = synchronized(lock) { --upload.users == 0 && upload.deleted }
+                    if (last) upload.file.close()
+                }
+            }
+            // Nobody receives this: the caller was answered with its cancellation when it left.
+            return wav ?: throw SpeechException("the utterance was stopped")
+        } finally {
+            synchronized(lock) { sending.value-- }
         }
-        // Nobody receives this: the caller was answered with its cancellation when it left.
-        return wav ?: throw SpeechException("the utterance was stopped")
     }
 
     /** Frees the model and ends the thread, after a running utterance. Uploads are closed. */

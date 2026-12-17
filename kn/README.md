@@ -29,7 +29,14 @@ Then, from `kn/` (JDK 17 or later; the first build downloads the Kotlin/Native t
 
 Every library is linked at build time and found at run time through the executable's RUNPATH, which points at the
 vendor directory it was built against (`-PvendorDir=...`, default `../vendor`): a missing library stops the
-executable from starting. `linuxArm64` is declared too; it links against `vendor/<name>-aarch64-linux-gnu` (the
+executable from starting. This is deliberate (cinterop binds against the headers and libraries directly, with no
+`dlopen` and symbol lookup by hand), and it gives up some of the Bun server's guarantees:
+
+- All five libraries are mapped at startup, whatever the settings: `SPEECH=0` and `SEGMENT=0` turn the features off
+  but do not keep libaudiocpp or libsat out of the process, and libopus is required (the Bun server falls back to WAV).
+- A missing or unloadable library is the dynamic loader's error before `main`, not `preflight`'s one-line message.
+- The RUNPATH is the absolute path of the vendor directory on the build machine, so the executable cannot be moved
+  or packaged as it is; `--allow-shlib-undefined` leaves an unresolved symbol to fail at its first call. `linuxArm64` is declared too; it links against `vendor/<name>-aarch64-linux-gnu` (the
 zigbuild scripts' `--target=aarch64-linux-gnu`).
 
 ## Running

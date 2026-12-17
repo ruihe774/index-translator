@@ -16,14 +16,18 @@ import indextranslator.core.toApiException
 import indextranslator.core.unavailable
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.response.respond
 import io.ktor.http.withCharset
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.http.HttpRequestCloseHandlerKey
 import io.ktor.server.response.header
 import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.put
+import io.ktor.utils.io.InternalAPI
 import io.ktor.utils.io.writeStringUtf8
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -34,8 +38,11 @@ import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Job as CoroutineJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -103,34 +110,41 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
     /**
      * Starts a job that streams what `run` emits and answers `call` with its first read. `enter` takes a place in the
      * line before the response starts, so a full line is a plain 429; it is given what to do when the position changes.
-     * What `run` throws is the job's `error` event.
+     * What `run` throws is the job's `error` event. `onEnd` frees what the job holds once it has ended, however it ends
+     * (also when it is cancelled before `run` was ever called).
      */
     suspend fun start(
         call: ApplicationCall,
         resumable: Boolean,
         enter: (onPosition: (Int) -> Unit) -> Ticket,
+        onEnd: () -> Unit = {},
         run: suspend (Ticket, Emitter) -> Unit,
     ) {
         val job = Job(Uuid.random().toString(), resumable)
         val ticket = enter { position -> job.emit("queued", ApiJson.encodeToJsonElement(QueuedEvent(position))) }
-        synchronized(lock) { jobs[job.id] = job }
         job.work = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 run(ticket, job::emit)
-            } catch (_: CancellationException) {
-                // A reader of a resumable job (now or later) learns why the stream stops; for any other nobody is left.
-                if (job.resumable) {
-                    job.emit("error", ApiJson.encodeToJsonElement(ErrorEvent(ErrorCode.Cancelled, "the ${kind.noun} was cancelled")))
-                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
+                // Cancelled meanwhile: the failure is the work being stopped (an engine told to abort), not an error
+                ensureActive()
                 val error = e.toApiException()
                 job.emit("error", ApiJson.encodeToJsonElement(ErrorEvent(error.code, error.message ?: "", error.details)))
-            } finally {
-                ticket.leave()
-                finish(job)
             }
         }
-        job.work.invokeOnCompletion { ticket.leave() }
+        // Here rather than in the body's `finally`: a coroutine cancelled before its first dispatch never runs its body.
+        job.work.invokeOnCompletion { cause ->
+            ticket.leave()
+            onEnd()
+            // A reader of a resumable job (now or later) learns why the stream stops; for any other nobody is left.
+            if (cause is CancellationException && resumable) {
+                job.emit("error", ApiJson.encodeToJsonElement(ErrorEvent(ErrorCode.Cancelled, "the ${kind.noun} was cancelled")))
+            }
+            finish(job)
+        }
+        synchronized(lock) { jobs[job.id] = job }
         job.work.start()
         read(call, job, after = 0)
     }
@@ -161,30 +175,41 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
         jobs.remove(job.id)
     }
 
-    /** Nobody reads `job` any more: cancel it now, after the grace period, or never. */
-    private fun orphan(job: Job) = synchronized(lock) {
-        job.reader = null
-        if (job.finished) return@synchronized
-        if (!job.resumable) {
-            job.work.cancel()
-            return@synchronized
-        }
-        job.timer?.cancel()
-        job.timer = kind.grace?.let { grace ->
-            scope.launch {
-                delay(grace)
-                job.work.cancel()
+    /**
+     * `reader` stopped reading `job`: unless a newer reader took its place, cancel the job now, after the grace period,
+     * or never. The cancel is outside [lock]: a job cancelled before it started completes at once, and its completion
+     * takes the waiting line's lock, which is taken before ours when a position is emitted.
+     */
+    private fun orphan(job: Job, reader: Any) {
+        val cancelNow = synchronized(lock) {
+            if (job.reader !== reader) return
+            job.reader = null
+            if (job.finished) return
+            if (!job.resumable) return@synchronized true
+            job.timer?.cancel()
+            job.timer = kind.grace?.let { grace ->
+                scope.launch {
+                    delay(grace)
+                    job.work.cancel()
+                }
             }
+            false
         }
+        if (cancelNow) job.work.cancel()
     }
 
     /** Answers `call` with `job`'s events from the one after `after` on: what was kept, then what follows. */
+    @OptIn(InternalAPI::class)
     private suspend fun read(call: ApplicationCall, job: Job, after: Int) {
         call.response.header(HttpHeaders.CacheControl, "no-cache, no-transform")
         call.response.header("x-accel-buffering", "no")
         if (job.resumable) call.response.header("x-${kind.noun}-id", job.id)
         call.respondBytesWriter(ContentType.Text.EventStream.withCharset(Charsets.UTF_8)) {
             val me = Any()
+            // A closed connection is otherwise seen only when a write fails, which while the job waits in the line or
+            // reads its prompt is a keepalive away; CIO tells at once (see untilClientGone).
+            val writer = currentCoroutineContext().job
+            call.attributes.put(HttpRequestCloseHandlerKey) { writer.cancel() }
             synchronized(lock) {
                 job.timer?.takeUnless { job.finished }?.cancel()
                 job.reader = me
@@ -210,7 +235,7 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
             } catch (_: IOException) {
                 // the client went away
             } finally {
-                if (synchronized(lock) { job.reader === me }) orphan(job)
+                orphan(job, me)
             }
         }
     }
@@ -232,8 +257,7 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
                     }
                 }
                 job.work.cancel()
-                call.response.status(io.ktor.http.HttpStatusCode.NoContent)
-                call.respondBytesWriter { }
+                call.respond(HttpStatusCode.NoContent)
             }
         }
         endpoint("$base/events") {

@@ -24,6 +24,7 @@ import indextranslator.segment.ModelSlot
 import indextranslator.segment.Segmenter
 import indextranslator.segment.missingSegmentModels
 import indextranslator.server.receiveJsonObject
+import indextranslator.server.untilClientGone
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
 import kotlinx.coroutines.CoroutineScope
@@ -45,13 +46,13 @@ class SegmentFeature(private val config: Config, private val line: Line, scope: 
     suspend fun segment(call: ApplicationCall) {
         val texts = parseSegmentRequest(call.receiveJsonObject())
         // The first request loads the model
-        val segmented = line.withTicket { segmenter.segment(texts) }
+        val segmented = call.untilClientGone { line.withTicket { segmenter.segment(texts) } }
         call.respond(Segmentation(segmented))
     }
 
     suspend fun align(call: ApplicationCall) {
         val request = parseAlignRequest(call.receiveJsonObject())
-        val pairs = line.withTicket { segmenter.align(request.unit, request.source, request.target) }
+        val pairs = call.untilClientGone { line.withTicket { segmenter.align(request.unit, request.source, request.target) } }
         call.respond(Alignment(pairs))
     }
 

@@ -109,6 +109,35 @@ class LazyModelTest {
     }
 
     @Test
+    fun a_model_loaded_after_its_request_left_is_freed_when_idle() = runTest {
+        var unloads = 0
+        val gate = CompletableDeferred<Unit>()
+        val model = LazyModel(
+            parentScope = backgroundScope, tag = "test", model = "model", idleUnload = 60, missing = { null },
+            load = { gate.await() }, unload = { unloads++ },
+        )
+        val release = model.hold()
+        val request = launch {
+            try {
+                model.ready()
+            } finally {
+                release()
+            }
+        }
+        advanceTimeBy(1)
+        // The client leaves during the load, which goes on without it
+        request.cancel()
+        request.join()
+        gate.complete(Unit)
+        advanceTimeBy(1)
+        assertTrue(model.loaded)
+        advanceTimeBy(61_000)
+        delay(1)
+        assertFalse(model.loaded)
+        assertEquals(1, unloads)
+    }
+
+    @Test
     fun a_failed_load_is_recorded_and_tried_again_by_the_next_request() = runTest {
         var attempts = 0
         val model = LazyModel(
