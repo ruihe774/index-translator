@@ -261,6 +261,8 @@ export class LazyModel {
     this.isLoaded = true;
     this.failure = undefined;
     console.error(`[${tag}] ${model} ready (${Math.round(performance.now() - started)} ms${detail})`);
+    // Every request that wanted it may have gone while it loaded: nobody's release will schedule the unload.
+    this.unloadWhenIdle();
   }
 
   /** Marks a request as using the model, so it is not freed under it; the result ends that. */
