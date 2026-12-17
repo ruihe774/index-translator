@@ -1,0 +1,3 @@
+# libsat (src/sat-engine.zig) has no header: its exports, as src/sat-ffi.ts binds them. To be filled in.
+package = indextranslator.segment.sat
+---

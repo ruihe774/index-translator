@@ -1,0 +1,2 @@
+headers = opus.h
+package = indextranslator.audio.opus

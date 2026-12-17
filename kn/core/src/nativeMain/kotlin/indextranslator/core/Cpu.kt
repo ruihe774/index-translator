@@ -1,0 +1,71 @@
+// How many CPU threads inference uses. llama.cpp (and libsat) give every thread an equal share of each matrix product
+// and wait for the slowest, so on a hybrid processor a thread on an efficiency core holds back all the others: the
+// count stays on the performance cores, and at most eight, past which a matrix product stops scaling.
+
+package indextranslator.core
+
+import kotlinx.io.buffered
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.readString
+import platform.posix._SC_NPROCESSORS_ONLN
+import platform.posix.sysconf
+
+const val MAX_AUTO_THREADS = 8
+
+/** A core is a big one when its capacity is at least this fraction of the largest (Arm's mid cores count). */
+private const val BIG_CAPACITY = 0.75
+
+/** `0-3,8,10-11` as the CPUs it lists, as Linux writes a set of CPUs. */
+fun parseCpuList(text: String): List<Int> = text.split(',').flatMap { part ->
+    val bounds = part.trim().split('-')
+    val first = bounds[0].toIntOrNull()
+    val last = bounds.getOrNull(1)?.toIntOrNull() ?: first
+    if (first == null || last == null) emptyList() else (first..last).toList()
+}
+
+private fun readText(path: Path): String? = try {
+    SystemFileSystem.source(path).buffered().use { it.readString().trim() }
+} catch (_: Exception) {
+    null
+}
+
+/**
+ * Physical cores of the performance class, from `sysDevices` (`/sys/devices`); null where that cannot be told. The
+ * big CPUs are Intel's `cpu_core/cpus` (P-cores), else those whose `cpu_capacity` is within 3/4 of the largest, else
+ * all; a core's hyperthreads (one `thread_siblings_list`) count once.
+ */
+fun performanceCores(sysDevices: Path = Path("/sys/devices")): Int? {
+    val cpuDir = Path(sysDevices, "system", "cpu")
+    val online = readText(Path(cpuDir, "online"))?.let(::parseCpuList)
+        ?: runCatching {
+            SystemFileSystem.list(cpuDir).mapNotNull { Regex("""^cpu(\d+)$""").matchEntire(it.name)?.groupValues?.get(1)?.toInt() }
+        }.getOrNull()
+        ?: return null
+    if (online.isEmpty()) return null
+
+    val pCores = readText(Path(sysDevices, "cpu_core", "cpus"))?.let { parseCpuList(it).toSet() }
+    val big = if (pCores != null) {
+        online.filter { it in pCores }
+    } else {
+        val capacity = online.associateWith { readText(Path(cpuDir, "cpu$it", "cpu_capacity"))?.toDoubleOrNull() }
+        val known = capacity.values.filterNotNull().filter { it > 0 }
+        if (known.size == online.size && known.min() < known.max()) {
+            online.filter { capacity.getValue(it)!! >= known.max() * BIG_CAPACITY }
+        } else {
+            online
+        }
+    }
+    if (big.isEmpty()) return null
+    return big.map { readText(Path(cpuDir, "cpu$it", "topology", "thread_siblings_list")) ?: "cpu$it" }.toSet().size
+}
+
+/** The performance cores, but never more than the CPUs this process may use or eight; without them, two CPUs a core. */
+fun autoThreads(performance: Int?, logical: Int): Int = ((performance ?: (logical / 2)).coerceAtMost(logical))
+    .coerceAtMost(MAX_AUTO_THREADS).coerceAtLeast(1)
+
+private val detectedCores: Int? by lazy { performanceCores() }
+
+/** `configured` threads, or when that is 0 the automatic count. */
+fun inferenceThreads(configured: Int): Int =
+    if (configured > 0) configured else autoThreads(detectedCores, sysconf(_SC_NPROCESSORS_ONLN).toInt().coerceAtLeast(1))

@@ -1,0 +1,2 @@
+headers = audiocpp.h
+package = indextranslator.audio.capi

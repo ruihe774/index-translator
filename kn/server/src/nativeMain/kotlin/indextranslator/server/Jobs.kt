@@ -1,0 +1,256 @@
+// Streamed work (translations, transcriptions) as jobs independent of the response that reads them. Every event is
+// kept, numbered, so a resumable job can be read again from any point after its connection drops (iOS cuts it when the
+// page leaves the screen). Each kind of job says how long one runs on with nobody reading it, and how long a finished
+// one is kept; a job whose client did not ask for `resumable` is cancelled as soon as nobody reads it.
+
+package indextranslator.server
+
+import indextranslator.api.ApiJson
+import indextranslator.api.ErrorCode
+import indextranslator.api.ErrorEvent
+import indextranslator.api.QueuedEvent
+import indextranslator.core.ApiException
+import indextranslator.core.Ticket
+import indextranslator.core.notFound
+import indextranslator.core.toApiException
+import indextranslator.core.unavailable
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.withCharset
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.response.header
+import io.ktor.server.response.respondBytesWriter
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
+import io.ktor.server.routing.get
+import io.ktor.server.routing.put
+import io.ktor.utils.io.writeStringUtf8
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.uuid.Uuid
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job as CoroutineJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.io.IOException
+import io.ktor.utils.io.charsets.Charsets
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+
+private val KEEPALIVE = 15.seconds
+
+/** What sets one kind of job apart. */
+class JobKind(
+    /** In paths, messages and the id header: `translation` is `/translations/{id}` and `x-translation-id`. */
+    val noun: String,
+    /** How long a running job goes on with nobody reading it; null: until it ends. */
+    val grace: Duration?,
+    /** How long a finished job can still be read. */
+    val keep: Duration,
+    /** Finished jobs kept at most; the oldest go first. */
+    val maxKept: Int,
+    /** `DELETE` also forgets a finished job (otherwise it only cancels a running one). */
+    val deleteForgets: Boolean,
+)
+
+/** A translation runs on for 2 minutes without a reader (a phone in the background) and is kept 10 minutes. */
+val TRANSLATION_JOBS = JobKind("translation", grace = 2.minutes, keep = 10.minutes, maxKept = 16, deleteForgets = false)
+
+/** A transcription takes minutes, which its user may spend with the phone locked: it is never cancelled for that. */
+val TRANSCRIPTION_JOBS = JobKind("transcription", grace = null, keep = 30.minutes, maxKept = 16, deleteForgets = true)
+
+/** Emits the events of one job. */
+fun interface Emitter {
+    fun emit(event: String, data: JsonElement)
+}
+
+inline fun <reified T> Emitter.emit(event: String, data: T) = emit(event, ApiJson.encodeToJsonElement(data))
+
+class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
+    private val lock = SynchronizedObject()
+    /** In insertion order, so the oldest finished jobs are dropped first. */
+    private val jobs = LinkedHashMap<String, Job>()
+
+    private inner class Job(val id: String, val resumable: Boolean) {
+        val frames = mutableListOf<String>()
+        var finished = false
+        lateinit var work: CoroutineJob
+        /** Bumped on every frame, on the end and when a reader is replaced, so readers wake up. */
+        val changes = MutableStateFlow(0L)
+        /** The reader now attached; a newer one replaces it (the old connection is a dead socket not noticed yet). */
+        var reader: Any? = null
+        var timer: CoroutineJob? = null
+        /** `DELETE` asked to forget it once it has ended. */
+        var forget = false
+
+        fun emit(event: String, data: JsonElement) {
+            synchronized(lock) {
+                frames += "id: ${frames.size + 1}\nevent: $event\ndata: $data\n\n"
+            }
+            changes.update { it + 1 }
+        }
+    }
+
+    /**
+     * Starts a job that streams what `run` emits and answers `call` with its first read. `enter` takes a place in the
+     * line before the response starts, so a full line is a plain 429; it is given what to do when the position changes.
+     * What `run` throws is the job's `error` event.
+     */
+    suspend fun start(
+        call: ApplicationCall,
+        resumable: Boolean,
+        enter: (onPosition: (Int) -> Unit) -> Ticket,
+        run: suspend (Ticket, Emitter) -> Unit,
+    ) {
+        val job = Job(Uuid.random().toString(), resumable)
+        val ticket = enter { position -> job.emit("queued", ApiJson.encodeToJsonElement(QueuedEvent(position))) }
+        synchronized(lock) { jobs[job.id] = job }
+        job.work = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                run(ticket, job::emit)
+            } catch (_: CancellationException) {
+                // A reader of a resumable job (now or later) learns why the stream stops; for any other nobody is left.
+                if (job.resumable) {
+                    job.emit("error", ApiJson.encodeToJsonElement(ErrorEvent(ErrorCode.Cancelled, "the ${kind.noun} was cancelled")))
+                }
+            } catch (e: Throwable) {
+                val error = e.toApiException()
+                job.emit("error", ApiJson.encodeToJsonElement(ErrorEvent(error.code, error.message ?: "", error.details)))
+            } finally {
+                ticket.leave()
+                finish(job)
+            }
+        }
+        job.work.invokeOnCompletion { ticket.leave() }
+        job.work.start()
+        read(call, job, after = 0)
+    }
+
+    private fun finish(job: Job) {
+        synchronized(lock) {
+            job.finished = true
+            job.timer?.cancel()
+            if (!job.resumable || job.forget) {
+                jobs.remove(job.id)
+            } else {
+                job.timer = scope.launch {
+                    delay(kind.keep)
+                    drop(job)
+                }
+                val finished = jobs.values.filter { it.finished }
+                finished.take((finished.size - kind.maxKept).coerceAtLeast(0)).forEach {
+                    it.timer?.cancel()
+                    jobs.remove(it.id)
+                }
+            }
+        }
+        job.changes.update { it + 1 }
+    }
+
+    private fun drop(job: Job) = synchronized(lock) {
+        job.timer?.cancel()
+        jobs.remove(job.id)
+    }
+
+    /** Nobody reads `job` any more: cancel it now, after the grace period, or never. */
+    private fun orphan(job: Job) = synchronized(lock) {
+        job.reader = null
+        if (job.finished) return@synchronized
+        if (!job.resumable) {
+            job.work.cancel()
+            return@synchronized
+        }
+        job.timer?.cancel()
+        job.timer = kind.grace?.let { grace ->
+            scope.launch {
+                delay(grace)
+                job.work.cancel()
+            }
+        }
+    }
+
+    /** Answers `call` with `job`'s events from the one after `after` on: what was kept, then what follows. */
+    private suspend fun read(call: ApplicationCall, job: Job, after: Int) {
+        call.response.header(HttpHeaders.CacheControl, "no-cache, no-transform")
+        call.response.header("x-accel-buffering", "no")
+        if (job.resumable) call.response.header("x-${kind.noun}-id", job.id)
+        call.respondBytesWriter(ContentType.Text.EventStream.withCharset(Charsets.UTF_8)) {
+            val me = Any()
+            synchronized(lock) {
+                job.timer?.takeUnless { job.finished }?.cancel()
+                job.reader = me
+            }
+            job.changes.update { it + 1 }
+            var next = after
+            try {
+                while (true) {
+                    val seen = job.changes.value
+                    val (pending, finished, replaced) = synchronized(lock) {
+                        Triple(job.frames.drop(next), job.finished, job.reader !== me)
+                    }
+                    if (replaced) return@respondBytesWriter
+                    pending.forEach { writeStringUtf8(it) }
+                    next += pending.size
+                    flush()
+                    if (finished) return@respondBytesWriter
+                    if (withTimeoutOrNull(KEEPALIVE) { job.changes.first { it != seen } } == null) {
+                        writeStringUtf8(": keepalive\n\n")
+                        flush()
+                    }
+                }
+            } catch (_: IOException) {
+                // the client went away
+            } finally {
+                if (synchronized(lock) { job.reader === me }) orphan(job)
+            }
+        }
+    }
+
+    /**
+     * `/<noun>s/{id}` (DELETE cancels, or forgets), `/<noun>s/{id}/events` (GET reads again from `Last-Event-ID` or
+     * `?after`), and `/<noun>s/{id}/push` (PUT; Web Push is not implemented by this server).
+     */
+    fun routes(route: Route) = with(route) {
+        val base = "/${kind.noun}s/{id}"
+        endpoint(base) {
+            delete {
+                val job = find(call.parameters["id"]!!)
+                synchronized(lock) {
+                    if (kind.deleteForgets) {
+                        // A running job is forgotten when it has ended, so its reader still gets `cancelled`
+                        if (job.finished) jobs.remove(job.id)
+                        job.forget = true
+                    }
+                }
+                job.work.cancel()
+                call.response.status(io.ktor.http.HttpStatusCode.NoContent)
+                call.respondBytesWriter { }
+            }
+        }
+        endpoint("$base/events") {
+            get {
+                val job = find(call.parameters["id"]!!)
+                val last = (call.request.headers["last-event-id"] ?: call.request.queryParameters["after"])?.toIntOrNull()
+                read(call, job, after = last?.takeIf { it > 0 } ?: 0)
+            }
+        }
+        endpoint("$base/push") {
+            put {
+                find(call.parameters["id"]!!)
+                throw unavailable(ErrorCode.PushUnavailable, "push notifications are not implemented by this server")
+            }
+        }
+    }
+
+    private fun find(id: String): Job = synchronized(lock) { jobs[id] }?.takeIf { it.resumable }
+        ?: throw notFound("no such ${kind.noun} (it may have expired)")
+}

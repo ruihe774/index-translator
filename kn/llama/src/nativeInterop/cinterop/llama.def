@@ -1,0 +1,7 @@
+# libllama (vendor/llama.cpp, from scripts/zigbuild_llamacpp.ts): the llama API and ggml's device registry, called
+# directly, structs by value included; no shim. The headers are installed by that script into include/.
+headers = llama.h ggml-backend.h
+headerFilter = llama.h ggml.h ggml-backend.h ggml-cpu.h ggml-opt.h
+package = indextranslator.llama.capi
+# Text goes in as UTF-8 bytes with an explicit length
+noStringConversion = llama_tokenize

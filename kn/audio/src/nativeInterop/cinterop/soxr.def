@@ -1,0 +1,2 @@
+headers = soxr.h
+package = indextranslator.audio.soxr

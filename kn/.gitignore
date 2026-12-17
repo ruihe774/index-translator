@@ -1,0 +1,5 @@
+.gradle/
+.kotlin/
+build/
+build-logic/.gradle/
+build-logic/build/
