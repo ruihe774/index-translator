@@ -5,6 +5,15 @@
 package indextranslator.audio
 
 import kotlin.random.Random
+import kotlinx.io.Buffer
+import kotlinx.io.readByteArray
+import kotlinx.io.writeIntLe
+import kotlinx.io.writeLongLe
+import kotlinx.io.writeShortLe
+import kotlinx.io.writeString
+
+/** Where a page's checksum is. */
+private const val CRC_AT = 22
 
 /** One Opus packet and how long it plays, as the muxer needs to know it. */
 class OpusPacket(
@@ -56,21 +65,22 @@ class OggOpusMuxer(
     fun header(): ByteArray {
         check(!started) { "the header is already written" }
         started = true
-        val head = ByteArray(19)
-        head.putAscii(0, "OpusHead")
-        head[8] = 1
-        head[9] = channels.toByte()
-        head.put16(10, preSkip)
-        head.put32(12, sampleRate)
-        head.put16(16, 0) // output gain
-        head[18] = 0 // channel mapping family 0
-
+        val head = Buffer().apply {
+            writeString("OpusHead")
+            writeByte(1) // version
+            writeByte(channels.toByte())
+            writeShortLe(preSkip.toShort())
+            writeIntLe(sampleRate)
+            writeShortLe(0) // output gain
+            writeByte(0) // channel mapping family 0
+        }.readByteArray()
         val name = vendor.encodeToByteArray()
-        val tags = ByteArray(8 + 4 + name.size + 4)
-        tags.putAscii(0, "OpusTags")
-        tags.put32(8, name.size)
-        name.copyInto(tags, 12)
-        tags.put32(12 + name.size, 0) // no user comments
+        val tags = Buffer().apply {
+            writeString("OpusTags")
+            writeIntLe(name.size)
+            write(name)
+            writeIntLe(0) // no user comments
+        }.readByteArray()
         return page(listOf(head), 0, 0x02) + page(listOf(tags), 0, 0)
     }
 
@@ -109,7 +119,6 @@ class OggOpusMuxer(
 
     private fun page(packets: List<ByteArray>, granule: Long, flags: Int): ByteArray {
         val lacing = ArrayList<Int>()
-        var bodyLength = 0
         for (packet in packets) {
             var rest = packet.size
             while (rest >= 255) {
@@ -117,26 +126,26 @@ class OggOpusMuxer(
                 rest -= 255
             }
             lacing.add(rest)
-            bodyLength += packet.size
         }
-        val page = ByteArray(27 + lacing.size + bodyLength)
-        page.putAscii(0, "OggS")
-        page[4] = 0 // version
-        page[5] = flags.toByte()
-        page.put32(6, granule.toInt())
-        page.put32(10, (granule ushr 32).toInt())
-        page.put32(14, serial)
-        page.put32(18, sequence++)
-        // The checksum (at 22) is zero while it is computed.
-        page[26] = lacing.size.toByte()
-        lacing.forEachIndexed { i, l -> page[27 + i] = l.toByte() }
-        var at = 27 + lacing.size
-        for (packet in packets) {
-            packet.copyInto(page, at)
-            at += packet.size
-        }
-        page.put32(22, oggCrc(page))
-        return page
+        val header = Buffer().apply {
+            writeString("OggS")
+            writeByte(0) // version
+            writeByte(flags.toByte())
+            writeLongLe(granule)
+            writeIntLe(serial)
+            writeIntLe(sequence++)
+            writeIntLe(0) // the checksum, zero while it is computed
+            writeByte(lacing.size.toByte())
+            lacing.forEach { writeByte(it.toByte()) }
+        }.readByteArray()
+        var crc = oggCrc(header)
+        for (packet in packets) crc = oggCrc(packet, crc = crc)
+        return Buffer().apply {
+            write(header, 0, CRC_AT)
+            writeIntLe(crc)
+            write(header, CRC_AT + 4, header.size)
+            packets.forEach { write(it) }
+        }.readByteArray()
     }
 }
 
@@ -188,7 +197,7 @@ class OggOpus(
 )
 
 private fun parseHead(packet: ByteArray): OpusHead {
-    if (packet.size < 19 || packet.ascii(0, 8) != "OpusHead") throw UnusableAudio("the Ogg file does not hold Opus")
+    if (packet.size < 19 || !packet.hasTag(0, "OpusHead")) throw UnusableAudio("the Ogg file does not hold Opus")
     // Versions 0.x are compatible with one another; a new major version is not.
     if (packet.u8(8) shr 4 != 0) throw UnusableAudio("the Opus header version ${packet.u8(8)} is not supported")
     val channels = packet.u8(9)
@@ -214,7 +223,7 @@ fun demuxOggOpus(bytes: ByteArray): OggOpus {
     var granule: Long? = null
     var at = 0
     while (at < bytes.size) {
-        if (at + 27 > bytes.size || bytes.ascii(at, at + 4) != "OggS") {
+        if (at + 27 > bytes.size || !bytes.hasTag(at, "OggS")) {
             throw if (at == 0) UnusableAudio("not an Ogg file") else cutOff()
         }
         if (bytes[at + 4].toInt() != 0) throw UnusableAudio("the Ogg page version ${bytes[at + 4]} is not supported")
@@ -235,10 +244,10 @@ fun demuxOggOpus(bytes: ByteArray): OggOpus {
         val end = body + length
         if (end > bytes.size) throw cutOff()
         // The checksum is computed with its own field as zero.
-        var crc = oggCrc(bytes, at, at + 22)
+        var crc = oggCrc(bytes, at, at + CRC_AT)
         crc = oggCrc(ByteArray(4), crc = crc)
         crc = oggCrc(bytes, at + 26, end, crc)
-        if (crc != bytes.i32le(at + 22)) throw UnusableAudio("the Ogg file is damaged (a page's checksum does not match)")
+        if (crc != bytes.i32le(at + CRC_AT)) throw UnusableAudio("the Ogg file is damaged (a page's checksum does not match)")
         if ((flags and 0x01 != 0) != partial.isNotEmpty()) throw UnusableAudio("the Ogg file is damaged (a packet is cut off)")
         var from = body
         var size = 0
@@ -268,7 +277,7 @@ fun demuxOggOpus(bytes: ByteArray): OggOpus {
         throw UnusableAudio(if (all.isEmpty()) "the file is empty" else "the Ogg Opus file has no comment header")
     }
     val head = parseHead(all[0])
-    if (all[1].size < 8 || all[1].ascii(0, 8) != "OpusTags") throw UnusableAudio("the Ogg Opus file has no comment header")
+    if (!all[1].hasTag(0, "OpusTags")) throw UnusableAudio("the Ogg Opus file has no comment header")
     val packets = all.subList(2, all.size).toList()
     var total = 0L
     for (packet in packets) total += opusPacketSamples(packet)
@@ -279,6 +288,5 @@ fun demuxOggOpus(bytes: ByteArray): OggOpus {
     if (packets.isEmpty() || frames < 1) throw UnusableAudio("the Ogg Opus file has no audio")
     // Hours of audio, far past any limit; small packets can claim it in a file of a megabyte
     if (frames > Int.MAX_VALUE) throw UnusableAudio("the Ogg Opus file is too long")
-    // Hours of audio, far past any limit; small packets can claim it in a file of a megabyte
     return OggOpus(head, packets, frames.toInt())
 }

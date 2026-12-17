@@ -4,6 +4,11 @@
 package indextranslator.audio
 
 import kotlin.math.abs
+import kotlinx.io.Buffer
+import kotlinx.io.readByteArray
+import kotlinx.io.writeIntLe
+import kotlinx.io.writeShortLe
+import kotlinx.io.writeString
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -44,21 +49,9 @@ internal fun ByteArray.i16le(at: Int): Int = (u16le(at) shl 16) shr 16
 internal fun ByteArray.i32le(at: Int): Int = u16le(at) or (u16le(at + 2) shl 16)
 internal fun ByteArray.u32le(at: Int): Long = i32le(at).toLong() and 0xffffffffL
 
-internal fun ByteArray.ascii(from: Int, to: Int): String = CharArray(to - from) { Char(u8(from + it)) }.concatToString()
-
-private fun ByteArray.tag(at: Int): String = ascii(at, at + 4)
-
-internal fun ByteArray.put16(at: Int, v: Int) {
-    this[at] = v.toByte()
-    this[at + 1] = (v shr 8).toByte()
-}
-
-internal fun ByteArray.put32(at: Int, v: Int) {
-    put16(at, v)
-    put16(at + 2, v ushr 16)
-}
-
-internal fun ByteArray.putAscii(at: Int, s: String) = s.forEachIndexed { i, c -> this[at + i] = c.code.toByte() }
+/** Whether the ASCII `tag` is at `at` (a chunk id, a capture pattern), compared without making a string. */
+internal fun ByteArray.hasTag(at: Int, tag: String): Boolean =
+    at >= 0 && at + tag.length <= size && tag.indices.all { this[at + it] == tag[it].code.toByte() }
 
 /** How the samples of a WAV file are laid out. */
 private class WavLayout(val info: WavInfo, val format: Int, val bits: Int, val body: Int) {
@@ -73,7 +66,7 @@ private fun supported(format: Int, bits: Int): Boolean = when (format) {
 
 /** The header of a WAV file. Throws [UnusableAudio] saying what is wrong with the file. */
 private fun parseWav(bytes: ByteArray): WavLayout {
-    if (bytes.size < 12 || bytes.tag(0) != "RIFF" || bytes.tag(8) != "WAVE") throw UnusableAudio("not a WAV file")
+    if (!bytes.hasTag(0, "RIFF") || !bytes.hasTag(8, "WAVE")) throw UnusableAudio("not a WAV file")
     var format = 0
     var bits = 0
     var encoding = ""
@@ -85,7 +78,7 @@ private fun parseWav(bytes: ByteArray): WavLayout {
         val size = bytes.u32le(start + 4)
         val body = start + 8
         when {
-            bytes.tag(start) == "fmt " && body + 16 <= bytes.size -> {
+            bytes.hasTag(start, "fmt ") && body + 16 <= bytes.size -> {
                 format = bytes.u16le(body)
                 channels = bytes.u16le(body + 2)
                 sampleRate = bytes.u32le(body + 4)
@@ -94,7 +87,7 @@ private fun parseWav(bytes: ByteArray): WavLayout {
                 if (format == FORMAT_EXTENSIBLE && size >= 26 && body + 26 <= bytes.size) format = bytes.u16le(body + 24)
                 encoding = "format $format, $bits bits"
             }
-            bytes.tag(start) == "data" -> {
+            bytes.hasTag(start, "data") -> {
                 if (encoding.isEmpty()) throw UnusableAudio("the WAV file has no format before its audio")
                 if (!supported(format, bits)) throw UnusableAudio("the WAV encoding is not supported ($encoding)")
                 if (channels < 1 || sampleRate < 1) throw UnusableAudio("the WAV file has no channels or no sample rate")
@@ -179,19 +172,19 @@ fun floatToInt16(s: Float): Int = if (s.isNaN()) 0 else (s.coerceIn(-1f, 1f) * 3
 /** A WAV file with 16-bit PCM samples. */
 fun writeWav(pcm: Pcm): ByteArray {
     val bytes = pcm.samples.size * 2
-    val out = ByteArray(44 + bytes)
-    out.putAscii(0, "RIFF")
-    out.put32(4, 36 + bytes)
-    out.putAscii(8, "WAVEfmt ")
-    out.put32(16, 16)
-    out.put16(20, FORMAT_PCM)
-    out.put16(22, pcm.channels)
-    out.put32(24, pcm.sampleRate)
-    out.put32(28, pcm.sampleRate * pcm.channels * 2)
-    out.put16(32, pcm.channels * 2)
-    out.put16(34, 16)
-    out.putAscii(36, "data")
-    out.put32(40, bytes)
-    for (i in pcm.samples.indices) out.put16(44 + i * 2, floatToInt16(pcm.samples[i]))
-    return out
+    return Buffer().apply {
+        writeString("RIFF")
+        writeIntLe(36 + bytes)
+        writeString("WAVEfmt ")
+        writeIntLe(16)
+        writeShortLe(FORMAT_PCM.toShort())
+        writeShortLe(pcm.channels.toShort())
+        writeIntLe(pcm.sampleRate)
+        writeIntLe(pcm.sampleRate * pcm.channels * 2)
+        writeShortLe((pcm.channels * 2).toShort())
+        writeShortLe(16)
+        writeString("data")
+        writeIntLe(bytes)
+        for (sample in pcm.samples) writeShortLe(floatToInt16(sample).toShort())
+    }.readByteArray()
 }

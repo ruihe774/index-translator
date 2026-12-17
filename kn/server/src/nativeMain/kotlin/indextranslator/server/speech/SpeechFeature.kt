@@ -29,7 +29,8 @@ import indextranslator.audio.UnusableAudio
 import indextranslator.audio.WAV_TYPE
 import indextranslator.audio.acceptWeight
 import indextranslator.audio.opusSampleToWav
-import indextranslator.audio.readWav
+import indextranslator.audio.Pcm
+import indextranslator.audio.writeWav
 import indextranslator.core.ApiException
 import indextranslator.core.Config
 import indextranslator.core.Line
@@ -60,6 +61,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 
+/** Runs of white space in a voice's name, which become one space. */
+private val WHITESPACE = Regex("\\s+")
+
 class SpeechFeature(private val config: Config, private val line: Line, scope: CoroutineScope) {
     internal val service = SpeechService(config, scope)
 
@@ -75,7 +79,7 @@ class SpeechFeature(private val config: Config, private val line: Line, scope: C
         val request = parse(call)
         // Closing the connection cancels the utterance: waiting in line, it is dropped; being synthesized, the engine is
         // told to stop and the slot is kept until it has.
-        val wav = call.untilClientGone {
+        val speech = call.untilClientGone {
             line.withTicket { held ->
                 // Once the utterance is handed to the engine the slot is kept until the engine's `done`: the engine stops
                 // an abandoned utterance within one step of the model, and the next one must not be started beside it.
@@ -83,7 +87,7 @@ class SpeechFeature(private val config: Config, private val line: Line, scope: C
                 service.synthesize(request) { held.ticket.leave() }
             }
         }
-        respondSpeech(call, wav)
+        respondSpeech(call, speech)
     }
 
     private suspend fun parse(call: ApplicationCall): SpeechRequest {
@@ -111,13 +115,12 @@ class SpeechFeature(private val config: Config, private val line: Line, scope: C
         return SpeechRequest(text, lang, voice, speed)
     }
 
-    /** The engine's WAV as the client asked for it: Ogg Opus when `Accept` names it, else the WAV. */
-    private suspend fun respondSpeech(call: ApplicationCall, wav: ByteArray) {
+    /** The utterance as the client asked for it: Ogg Opus when `Accept` names it, else WAV. */
+    private suspend fun respondSpeech(call: ApplicationCall, pcm: Pcm) {
         call.response.header("Cache-Control", "no-store")
         call.response.header("Vary", "accept")
         if (acceptWeight(call.request.headers["Accept"], OPUS_TYPE) > 0) {
             val stream = try {
-                val pcm = readWav(wav)
                 if (pcm.samples.isNotEmpty()) withContext(Dispatchers.Default) { OpusStream(pcm) } else null
             } catch (e: Exception) {
                 log("speech", "the utterance could not be encoded as $OPUS_TYPE, sending WAV: ${e.message}")
@@ -135,7 +138,7 @@ class SpeechFeature(private val config: Config, private val line: Line, scope: C
                 return
             }
         }
-        call.respondBytes(wav, ContentType.parse(WAV_TYPE))
+        call.respondBytes(writeWav(pcm), ContentType.parse(WAV_TYPE))
     }
 
     suspend fun voices(call: ApplicationCall) {
@@ -163,7 +166,7 @@ class SpeechFeature(private val config: Config, private val line: Line, scope: C
         val type = call.uploadType()
         val body = call.readBody(MAX_SAMPLE_BYTES) { ApiException(413, ErrorCode.BodyTooLarge, "the sample is too large") }
         if (body.isEmpty()) throw invalid("the body must be a WAV or Ogg Opus recording", "body")
-        val name = (call.request.queryParameters["name"] ?: "").replace(Regex("\\s+"), " ").trim().take(MAX_VOICE_NAME_CHARS)
+        val name = (call.request.queryParameters["name"] ?: "").replace(WHITESPACE, " ").trim().take(MAX_VOICE_NAME_CHARS)
             .ifEmpty { "Uploaded voice" }
         val voice: Voice = try {
             // Kept and separated as WAV, whatever it was uploaded as.

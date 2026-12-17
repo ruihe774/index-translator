@@ -46,19 +46,19 @@ enum class SegmentModel(
     internal val files: List<String>,
     /** The `scripts/fetch_models.ts` id. */
     val fetchId: String,
+    /** The setting that turns it on. */
+    internal val enabled: (Config) -> Boolean,
+    /** The directory its files are in. */
+    internal val dir: (Config) -> Path,
 ) {
-    Sat("segmentation", "sentence segmentation is turned off (SEGMENT=0)", listOf("model.onnx", "tokenizer.json"), "sat-3l-sm"),
-    Labse("alignment", "sentence alignment is turned off (ALIGN=0)", listOf("model.gguf", "vocab.txt", "dense.safetensors"), "labse");
-
-    internal fun enabled(config: Config) = when (this) {
-        Sat -> config.segment
-        Labse -> config.align
-    }
-
-    internal fun dir(config: Config): Path = when (this) {
-        Sat -> config.segmentModelDir
-        Labse -> config.alignModelDir
-    }
+    Sat(
+        "segmentation", "sentence segmentation is turned off (SEGMENT=0)", listOf("model.onnx", "tokenizer.json"), "sat-3l-sm",
+        Config::segment, Config::segmentModelDir,
+    ),
+    Labse(
+        "alignment", "sentence alignment is turned off (ALIGN=0)", listOf("model.gguf", "vocab.txt", "dense.safetensors"), "labse",
+        Config::align, Config::alignModelDir,
+    );
 
     /** Why the model cannot run at all, checked each time so an install does not need a restart. */
     internal fun missing(config: Config): String? = when {

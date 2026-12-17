@@ -83,13 +83,15 @@ class SegmentFeature(private val config: Config, private val line: Line, scope: 
                 else -> throw invalid("unit must be sentences or paragraphs", "unit")
             }
         }
-        val (source, target) = listOf("source", "target").map { field ->
+        fun side(field: String): List<String> {
             val items = body.optionalStringList(field)
             if (items == null || items.isEmpty() || items.size > MAX_ALIGN_SENTENCES) {
                 throw invalid("$field must be an array of 1 to $MAX_ALIGN_SENTENCES strings", field)
             }
-            items
+            return items
         }
+        val source = side("source")
+        val target = side("target")
         // Only paragraphs' openings are read, so their length is bounded by the body limit alone.
         if (unit == AlignUnit.Sentences && (source + target).sumOf { it.length } > MAX_ALIGN_CHARS) {
             throw invalid("source and target must hold at most $MAX_ALIGN_CHARS UTF-16 code units in all", "source")

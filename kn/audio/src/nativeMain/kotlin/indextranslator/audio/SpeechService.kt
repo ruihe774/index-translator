@@ -159,10 +159,10 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
      */
     suspend fun addVoice(name: String, wav: ByteArray): Voice {
         // Decoded once here, so a recording the engine could not read is refused when it is uploaded.
-        validateSample(wav)
+        val sample = validateSample(wav)
         fun tooMany() = UnusableAudio("too many uploaded voices")
         if (synchronized(lock) { uploads.size } >= MAX_UPLOADED_VOICES) throw tooMany()
-        val voice = if (separationInstalled()) separate(wav) else wav
+        val voice = if (separationInstalled()) writeWav(separate(sample)) else wav
         // Not cancellable: a file made just as the client left would be lost unclosed; it is closed below instead.
         val file = withContext(NonCancellable + Dispatchers.IO) { AnonymousFile.create(voice) }
         val context = currentCoroutineContext()
@@ -186,8 +186,12 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
     /** Forgets an uploaded voice; false when `id` is not one (an installed voice cannot be removed). */
     fun removeVoice(id: String): Boolean {
         // Gone from the list at once; an utterance that already took the file reads it to its end.
-        val upload = synchronized(lock) { uploads.remove(id)?.also { it.deleted = true } } ?: return false
-        if (synchronized(lock) { upload.users } == 0) upload.file.close()
+        val unused = synchronized(lock) {
+            val upload = uploads.remove(id) ?: return false
+            upload.deleted = true
+            upload.file.takeIf { upload.users == 0 }
+        }
+        unused?.close()
         return true
     }
 
@@ -222,12 +226,12 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
         }
     }
 
-    /** The voice of a WAV recording without music and noise, as a WAV file. */
-    private suspend fun separate(wav: ByteArray): ByteArray = alone {
+    /** The voice of a recording without music and noise. */
+    private suspend fun separate(sample: Pcm): Pcm = alone {
         val path = separationModel() ?: throw SeparationException("the separation model is gone")
         val started = TimeSource.Monotonic.markNow()
         val vocals = try {
-            onThread { separate(options(path, ModelFamily.Separation), wav) }
+            onThread { separate(options(path, ModelFamily.Separation), sample) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -278,7 +282,7 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
         if (request.separate == SeparateMode.On && separation == null) throw SeparationException("the separation model is gone")
         return TranscribeModels(
             transcriber = options(modelPath, ModelFamily.Transcribe),
-            voiceActivity = options(Path(sileroDirectory(), SILERO_WEIGHTS), ModelFamily.VoiceActivity, Backend.Cpu),
+            voiceActivity = options(Path(sileroDirectory, SILERO_WEIGHTS), ModelFamily.VoiceActivity, Backend.Cpu),
             separator = separation?.let { options(it, ModelFamily.Separation) },
             // Without CED, `auto` separates whenever the separation model is installed.
             musicDetector = if (request.separate == SeparateMode.Auto && musicModel.exists()) {
@@ -303,32 +307,25 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
         }
 
     /**
-     * One utterance as a WAV file. Cancelling the coroutine answers at once; the engine is told to stop and does so
-     * within its current step. `done` is called exactly once, when the engine no longer works on the utterance: it
-     * finished, failed, stopped, or was never started because the caller left first. The caller keeps its queue slot
-     * until then, so the next utterance is never started beside one still being stopped.
+     * One utterance. Cancelling the coroutine answers at once; the engine is told to stop and does so within its
+     * current step. `done` is called exactly once, when the engine no longer works on the utterance: it finished,
+     * failed, stopped, or was never started because the caller left first. The caller keeps its queue slot until then,
+     * so the next utterance is never started beside one still being stopped.
      */
-    suspend fun synthesize(request: SpeechRequest, done: () -> Unit): ByteArray {
-        var released = false
-        val release = {
-            val first = synchronized(lock) { !released.also { released = true } }
-            if (first) done()
-        }
+    suspend fun synthesize(request: SpeechRequest, done: () -> Unit): Pcm {
         missing()?.let {
-            release()
+            done()
             throw SpeechException(it)
         }
         val abort = AbortFlag()
         val started = atomic(false)
         val unhold = model.hold()
-        val work = scope.async {
-            try {
-                runUtterance(request, abort) { started.value = true }
-            } finally {
-                unhold()
-                abort.close()
-                release()
-            }
+        val work = scope.async { runUtterance(request, abort) { started.value = true } }
+        // Once, however the work ends: also when it was cancelled before it ever ran, which skips its body
+        work.invokeOnCompletion {
+            unhold()
+            abort.close()
+            done()
         }
         try {
             return work.await()
@@ -342,7 +339,7 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
     }
 
     /** One utterance, once the model is loaded and no separation is under way. */
-    private suspend fun runUtterance(request: SpeechRequest, abort: AbortFlag, started: () -> Unit): ByteArray {
+    private suspend fun runUtterance(request: SpeechRequest, abort: AbortFlag, started: () -> Unit): Pcm {
         // The model is checked again after every wait: a separation or transcription that starts in between frees it.
         // The last check counts the utterance in [sending] under the lock [alone] claims the GPU under, so no such job
         // can free the model between the check and the post to the thread.
@@ -367,7 +364,7 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
             } else {
                 VoiceSource.Installed(Path(config.voicesDir, "${request.voice}.wav"))
             }
-            val wav = try {
+            val speech = try {
                 onThread { synthesize(request.text, request.lang, source, request.speed, abort) }
             } finally {
                 if (upload != null) {
@@ -376,7 +373,7 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
                 }
             }
             // Nobody receives this: the caller was answered with its cancellation when it left.
-            return wav ?: throw SpeechException("the utterance was stopped")
+            return speech ?: throw SpeechException("the utterance was stopped")
         } finally {
             synchronized(lock) { sending.value-- }
         }
@@ -414,7 +411,7 @@ private fun <T> SpeechWorker.guarded(block: SpeechWorker.() -> T): T = try {
  * The directory of libaudiocpp, where its Silero weights are: that of the library mapped into this process (it is
  * linked at build time, so it is there from the start), else `vendor/audio.cpp` of the repository the server runs from.
  */
-private fun sileroDirectory(): Path {
+private val sileroDirectory: Path by lazy {
     val mapped = try {
         SystemFileSystem.source(Path("/proc/self/maps")).buffered().use { it.readString() }.lineSequence()
             .map { it.substringAfterLast(' ') }
@@ -424,5 +421,5 @@ private fun sileroDirectory(): Path {
         null
     }
     val candidates = listOfNotNull(mapped, "../vendor/audio.cpp", "vendor/audio.cpp").map(::Path)
-    return candidates.firstOrNull { Path(it, SILERO_WEIGHTS).exists() } ?: candidates.first()
+    candidates.firstOrNull { Path(it, SILERO_WEIGHTS).exists() } ?: candidates.first()
 }

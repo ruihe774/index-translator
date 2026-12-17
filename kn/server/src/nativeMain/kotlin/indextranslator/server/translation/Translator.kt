@@ -26,6 +26,7 @@ import kotlin.time.DurationUnit
 import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 
 private const val DEFAULT_OUTPUT_RATIO = 4
 private const val DEFAULT_OUTPUT_FLOOR = 512
@@ -120,17 +121,10 @@ internal class Translator(
     suspend fun translateJson(request: TranslateRequest): TranslateResponse =
         // `run` waits for the slot itself, to say how long it took
         line.withTicket(waitForSlot = false) { held ->
-            val translation = StringBuilder()
-            var done: RunEvent.Done? = null
-            run(request, held.ticket).collect { event ->
-                when (event) {
-                    is RunEvent.Delta -> translation.append(event.text)
-                    is RunEvent.Done -> done = event
-                    is RunEvent.Start -> Unit
-                }
-            }
-            val result = done ?: throw Cancelled()
-            TranslateResponse(translation.toString(), result.finishReason, request.model.id, result.usage, result.timings)
+            val events = run(request, held.ticket).toList()
+            val done = events.lastOrNull() as? RunEvent.Done ?: throw Cancelled()
+            val translation = events.filterIsInstance<RunEvent.Delta>().joinToString("") { it.text }
+            TranslateResponse(translation, done.finishReason, request.model.id, done.usage, done.timings)
         }
 
     /**

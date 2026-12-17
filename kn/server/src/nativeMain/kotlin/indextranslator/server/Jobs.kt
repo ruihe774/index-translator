@@ -84,6 +84,12 @@ fun interface Emitter {
 
 inline fun <reified T> Emitter.emit(event: String, data: T) = emit(event, ApiJson.encodeToJsonElement(data))
 
+/** One connection reading a job, told apart from the next one by identity. */
+private class Reader
+
+/** What a reader takes in one look under the lock: the frames it has not sent, whether the job has ended, whether a newer reader took its place. */
+private class Read(val frames: List<String>, val finished: Boolean, val replaced: Boolean)
+
 class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
     private val lock = SynchronizedObject()
     /** In insertion order, so the oldest finished jobs are dropped first. */
@@ -96,7 +102,7 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
         /** Bumped on every frame, on the end and when a reader is replaced, so readers wake up. */
         val changes = MutableStateFlow(0L)
         /** The reader now attached; a newer one replaces it (the old connection is a dead socket not noticed yet). */
-        var reader: Any? = null
+        var reader: Reader? = null
         var timer: Job? = null
         /** `DELETE` asked to forget it once it has ended. */
         var forget = false
@@ -188,7 +194,7 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
      * or never. The cancel is outside [lock]: a job cancelled before it started completes at once, and its completion
      * takes the waiting line's lock, which is taken before ours when a position is emitted.
      */
-    private fun orphan(job: Entry, reader: Any) {
+    private fun orphan(job: Entry, reader: Reader) {
         val cancelNow = synchronized(lock) {
             if (job.reader !== reader) return
             job.reader = null
@@ -213,7 +219,7 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
         call.response.header("x-accel-buffering", "no")
         if (job.resumable) call.response.header("x-${kind.noun}-id", job.id)
         call.respondBytesWriter(ContentType.Text.EventStream.withCharset(Charsets.UTF_8)) {
-            val me = Any()
+            val me = Reader()
             // A closed connection is otherwise seen only when a write fails, which while the job waits in the line or
             // reads its prompt is a keepalive away; CIO tells at once (see untilClientGone).
             val writer = currentCoroutineContext().job
@@ -227,14 +233,12 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
             try {
                 while (true) {
                     val seen = job.changes.value
-                    val (pending, finished, replaced) = synchronized(lock) {
-                        Triple(job.framesFrom(next), job.finished, job.reader !== me)
-                    }
-                    if (replaced) return@respondBytesWriter
-                    pending.forEach { writeStringUtf8(it) }
-                    next += pending.size
+                    val read = synchronized(lock) { Read(job.framesFrom(next), job.finished, job.reader !== me) }
+                    if (read.replaced) return@respondBytesWriter
+                    read.frames.forEach { writeStringUtf8(it) }
+                    next += read.frames.size
                     flush()
-                    if (finished) return@respondBytesWriter
+                    if (read.finished) return@respondBytesWriter
                     if (withTimeoutOrNull(KEEPALIVE) { job.changes.first { it != seen } } == null) {
                         writeStringUtf8(": keepalive\n\n")
                         flush()

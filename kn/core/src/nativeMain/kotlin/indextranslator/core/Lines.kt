@@ -30,18 +30,19 @@ class Line(
     /** What waits in it, for the `queue_full` message: "translations", "speech requests", ... */
     val name: String,
     val maxWaiting: Int,
-) : SynchronizedObject() {
+) {
+    private val lock = SynchronizedObject()
     private var active: Ticket? = null
     private val waiting = ArrayDeque<Ticket>()
 
-    val running: Boolean get() = synchronized(this) { active != null }
-    val depth: Int get() = synchronized(this) { waiting.size }
+    val running: Boolean get() = synchronized(lock) { active != null }
+    val depth: Int get() = synchronized(lock) { waiting.size }
 
     /**
      * Takes a place, or throws `429 queue_full`. `onPosition` is told the number of requests ahead each time it
      * changes while this one waits (under the line's lock: it must not enter or leave a line).
      */
-    fun enter(onPosition: ((Int) -> Unit)? = null): Ticket = synchronized(this) {
+    fun enter(onPosition: ((Int) -> Unit)? = null): Ticket = synchronized(lock) {
         val ticket = Ticket(this, onPosition)
         when {
             active == null -> {
@@ -63,7 +64,7 @@ class Line(
         ticket
     }
 
-    internal fun leave(ticket: Ticket) = synchronized(this) {
+    internal fun leave(ticket: Ticket) = synchronized(lock) {
         if (active === ticket) {
             active = waiting.removeFirstOrNull()?.also { it.granted.complete(true) }
         } else if (waiting.remove(ticket)) {

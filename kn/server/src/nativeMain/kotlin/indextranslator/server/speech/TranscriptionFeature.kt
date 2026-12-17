@@ -81,32 +81,31 @@ class TranscriptionFeature(
      */
     suspend fun start(call: ApplicationCall) {
         service.transcribeProblem()?.let { throw unavailable(ErrorCode.TranscribeUnavailable, it) }
-        call.uploadType().let { type ->
-            val separate = parseSeparate(call.request.queryParameters["separate"])
-            val recording = call.readBody(MAX_TRANSCRIBE_BYTES) {
-                ApiException(413, ErrorCode.BodyTooLarge, "the recording is too large")
-            }
-            if (recording.isEmpty()) throw invalid("the body must be a WAV or Ogg Opus recording", "body")
-            // Up to 160 MiB to read, and for Ogg a CRC over all of it: not on the threads that serve the connections
-            val duration = try {
-                withContext(Dispatchers.Default) { validateRecording(recording, type) }
-            } catch (e: UnusableAudio) {
-                throw invalid(e.message ?: "the recording cannot be used", "body")
-            }
-            // A waiting transcription holds only a descriptor: a full line of uploads in memory would be gigabytes.
-            val file = withContext(Dispatchers.IO) { AnonymousFile.create(recording) }
-            var queued = false
-            try {
-                jobs.start(
-                    call,
-                    resumable = true,
-                    enter = { onPosition -> line.enter(onPosition).also { queued = true } },
-                    onEnd = file::close,
-                ) { ticket, emit -> run(TranscribeRequest(file, separate), duration, ticket, emit) }
-            } finally {
-                // Refused before it started (a full line): nothing else will close the file.
-                if (!queued) file.close()
-            }
+        val type = call.uploadType()
+        val separate = parseSeparate(call.request.queryParameters["separate"])
+        val recording = call.readBody(MAX_TRANSCRIBE_BYTES) {
+            ApiException(413, ErrorCode.BodyTooLarge, "the recording is too large")
+        }
+        if (recording.isEmpty()) throw invalid("the body must be a WAV or Ogg Opus recording", "body")
+        // Up to 160 MiB to read, and for Ogg a CRC over all of it: not on the threads that serve the connections
+        val duration = try {
+            withContext(Dispatchers.Default) { validateRecording(recording, type) }
+        } catch (e: UnusableAudio) {
+            throw invalid(e.message ?: "the recording cannot be used", "body")
+        }
+        // A waiting transcription holds only a descriptor: a full line of uploads in memory would be gigabytes.
+        val file = withContext(Dispatchers.IO) { AnonymousFile.create(recording) }
+        var queued = false
+        try {
+            jobs.start(
+                call,
+                resumable = true,
+                enter = { onPosition -> line.enter(onPosition).also { queued = true } },
+                onEnd = file::close,
+            ) { ticket, emit -> run(TranscribeRequest(file, separate), duration, ticket, emit) }
+        } finally {
+            // Refused before it started (a full line): nothing else will close the file.
+            if (!queued) file.close()
         }
     }
 

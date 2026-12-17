@@ -20,13 +20,14 @@ import platform.posix.fputs
 import platform.posix.stderr
 
 object LlamaBackend {
-    private val initialized: Unit by lazy {
+    // An object is initialized once, on first use, whichever thread gets there first
+    init {
         llama_log_set(staticCFunction(::logLine), null)
         llama_backend_init()
     }
 
-    /** Initializes libllama once; safe from any thread. */
-    fun init() = initialized
+    /** Initializes libllama once (this object's initializer); safe from any thread. */
+    fun init() = Unit
 }
 
 /** The level of the last line, which a continuation (GGML_LOG_LEVEL_CONT) keeps. */

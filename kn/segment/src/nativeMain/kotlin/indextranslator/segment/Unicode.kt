@@ -5,11 +5,14 @@ package indextranslator.segment
 
 /** A set of code points, as sorted inclusive ranges, read from the generator's `a-b,c` hex lists. */
 internal class CodePointSet(spec: String) {
-    private val bounds: IntArray = spec.split(',').filter(String::isNotEmpty).flatMap { range ->
-        val from = range.substringBefore('-').toInt(16)
-        val to = range.substringAfter('-', range).toInt(16)
-        listOf(from, to)
-    }.toIntArray()
+    private val bounds: IntArray = spec.split(',').filter(String::isNotEmpty).let { ranges ->
+        IntArray(2 * ranges.size).also { bounds ->
+            ranges.forEachIndexed { i, range ->
+                bounds[2 * i] = range.substringBefore('-').toInt(16)
+                bounds[2 * i + 1] = range.substringAfter('-', range).toInt(16)
+            }
+        }
+    }
 
     operator fun contains(cp: Int): Boolean {
         var low = 0
@@ -26,23 +29,24 @@ internal class CodePointSet(spec: String) {
     }
 }
 
+/** Each set is parsed the first time it is asked for: SaT's tokenizer, LaBSE's and the aligner each read only some. */
 internal object Unicode {
     /** \p{M} */
-    val mark = CodePointSet(MARK_RANGES)
+    val mark by lazy { CodePointSet(MARK_RANGES) }
     /** \p{P} */
-    val punctuation = CodePointSet(PUNCTUATION_RANGES)
+    val punctuation by lazy { CodePointSet(PUNCTUATION_RANGES) }
     /** \p{Cc}, \p{Cf}, \p{Co}, \p{Cn} and \p{Cs}: every \p{C} */
-    val other = CodePointSet(OTHER_RANGES)
+    val other by lazy { CodePointSet(OTHER_RANGES) }
     /** \p{White_Space} */
-    val whiteSpace = CodePointSet(WHITE_SPACE_RANGES)
+    val whiteSpace by lazy { CodePointSet(WHITE_SPACE_RANGES) }
     /** What JavaScript's `\s` (and `trim`) takes for white space. */
-    val space = CodePointSet(JS_SPACE_RANGES)
+    val space by lazy { CodePointSet(JS_SPACE_RANGES) }
     /** \p{Script=Latin} */
-    val latin = CodePointSet(LATIN_RANGES)
+    val latin by lazy { CodePointSet(LATIN_RANGES) }
     /** \p{N} */
-    val number = CodePointSet(NUMBER_RANGES)
+    val number by lazy { CodePointSet(NUMBER_RANGES) }
     /** \p{L} */
-    val letter = CodePointSet(LETTER_RANGES)
+    val letter by lazy { CodePointSet(LETTER_RANGES) }
 }
 
 /** Appends one code point to a string builder. */

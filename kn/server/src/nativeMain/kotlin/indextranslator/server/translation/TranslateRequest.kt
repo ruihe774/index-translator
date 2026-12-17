@@ -146,11 +146,12 @@ private fun checkDocumentRequest(request: TranslateRequest) {
             ErrorDetails(field = "target_lang", supported = DOCUMENT_DIRECTIONS),
         )
     }
-    val unsupported = listOf(
-        "glossary" to !prompt.glossary.isNullOrEmpty(),
-        "hard_constraints" to !prompt.hardConstraints.isNullOrEmpty(),
-        "soft_constraints" to !prompt.softConstraints.isNullOrEmpty(),
-        "genre" to (prompt.genre != null),
-    )
-    unsupported.firstOrNull { it.second }?.let { throw invalid("${it.first} is not supported by $id", it.first) }
+    val unsupported = when {
+        !prompt.glossary.isNullOrEmpty() -> "glossary"
+        !prompt.hardConstraints.isNullOrEmpty() -> "hard_constraints"
+        !prompt.softConstraints.isNullOrEmpty() -> "soft_constraints"
+        prompt.genre != null -> "genre"
+        else -> null
+    }
+    unsupported?.let { throw invalid("$it is not supported by $id", it) }
 }

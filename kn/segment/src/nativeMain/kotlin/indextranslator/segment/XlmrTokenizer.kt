@@ -19,9 +19,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.double
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.encoding.CompositeDecoder
+import kotlinx.serialization.encoding.decodeStructure
 
 /** Logits of a batch: `ids` and `mask` are `rows x width`, row-major; one logit per token comes back. */
 internal fun interface RunModel {
@@ -32,14 +34,24 @@ internal fun interface RunModel {
 @Serializable(with = VocabEntrySerializer::class)
 internal data class VocabEntry(val piece: String, val score: Double)
 
-/** Reads the pair as a JSON array: the format has no other shape for a tuple. */
+/**
+ * Reads the pair as a JSON array, the format's shape for a tuple: element by element, without building a JSON tree for
+ * each of the quarter million entries.
+ */
 internal object VocabEntrySerializer : KSerializer<VocabEntry> {
-    override val descriptor: SerialDescriptor = JsonArray.serializer().descriptor
+    override val descriptor: SerialDescriptor = ListSerializer(String.serializer()).descriptor
 
-    override fun deserialize(decoder: Decoder): VocabEntry {
-        val pair = decoder.decodeSerializableValue(JsonArray.serializer())
-        require(pair.size == 2) { "a vocabulary entry is [piece, score], got ${pair.size} elements" }
-        return VocabEntry(pair[0].jsonPrimitive.content, pair[1].jsonPrimitive.double)
+    override fun deserialize(decoder: Decoder): VocabEntry = decoder.decodeStructure(descriptor) {
+        fun next(expected: Int) {
+            val index = decodeElementIndex(descriptor)
+            if (index != expected) throw SerializationException("a vocabulary entry is [piece, score]")
+        }
+        next(0)
+        val piece = decodeStringElement(descriptor, 0)
+        next(1)
+        val score = decodeDoubleElement(descriptor, 1)
+        next(CompositeDecoder.DECODE_DONE)
+        VocabEntry(piece, score)
     }
 
     override fun serialize(encoder: Encoder, value: VocabEntry) = throw UnsupportedOperationException()

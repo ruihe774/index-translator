@@ -11,7 +11,6 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receiveChannel
 import io.ktor.utils.io.readBuffer
 import kotlinx.io.readByteArray
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 
 const val MAX_BODY_BYTES: Long = 4L * 1024 * 1024
@@ -43,9 +42,8 @@ suspend fun ApplicationCall.receiveJsonObject(
     val bytes = readBody(MAX_BODY_BYTES + extraBytes, tooLarge)
     val body = try {
         ApiJson.parseToJsonElement(bytes.decodeToString())
-    } catch (_: SerializationException) {
-        throw invalid("request body must be valid JSON")
     } catch (_: IllegalArgumentException) {
+        // SerializationException is one
         throw invalid("request body must be valid JSON")
     }
     if (body !is JsonObject) throw invalid("request body must be a JSON object")

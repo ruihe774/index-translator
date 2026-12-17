@@ -93,8 +93,8 @@ internal class SpeechWorker {
         model = null
     }
 
-    /** The utterance as a WAV file, or null when it was given up (its flag was raised). */
-    fun synthesize(text: String, lang: String, voice: VoiceSource, speed: Double, abort: AbortFlag): ByteArray? {
+    /** The utterance, or null when it was given up (its flag was raised). */
+    fun synthesize(text: String, lang: String, voice: VoiceSource, speed: Double, abort: AbortFlag): Pcm? {
         val loaded = model ?: throw SpeechException("the speech model is not loaded")
         // Given up while it waited behind another call.
         if (abort.raised) return null
@@ -103,24 +103,22 @@ internal class SpeechWorker {
             is VoiceSource.Upload -> voice.file.readAll()
         }
         return try {
-            val pcm = loaded.synthesize(
+            loaded.synthesize(
                 text, lang, readWav(bytes), mapOf("duration_factor" to durationFactor(speed), "seed" to SEED.toString()), abort,
             )
-            writeWav(pcm)
         } catch (_: AbortedException) {
             null
         }
     }
 
-    /** The vocals of a WAV recording, as a WAV file: the speech model is freed for it and not loaded afterwards. */
-    fun separate(options: ModelOptions, wav: ByteArray): ByteArray {
+    /** The vocals of a recording: the speech model is freed for it and not loaded afterwards. */
+    fun separate(options: ModelOptions, mixture: Pcm): Pcm {
         // Only one of the two models is on the GPU at a time.
         unload()
         // The separation model takes 44.1 kHz, mono or stereo, and nothing else: [validateSample] has checked both,
         // so the upload goes in as it is.
-        val mixture = readWav(wav)
         VoiceSeparator(options).use { separator ->
-            return writeWav(normalizeLoudness(separator.vocals(mixture)))
+            return normalizeLoudness(separator.vocals(mixture))
         }
     }
 

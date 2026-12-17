@@ -39,7 +39,7 @@ class SpeechServiceTest {
     }
 
     private suspend fun speak(service: SpeechService, text: String, voice: String = "voice_01", lang: String = "en"): Pcm =
-        readWav(service.synthesize(SpeechRequest(text, lang, voice, 1.0)) {})
+        service.synthesize(SpeechRequest(text, lang, voice, 1.0)) {}
 
     @Test
     fun synthesizes_wav_in_the_voice_of_an_installed_recording() = withService { service, _ ->

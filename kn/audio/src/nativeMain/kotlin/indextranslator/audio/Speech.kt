@@ -41,6 +41,9 @@ const val SAMPLE_RATE = 44_100
 /** Mel-Band RoFormer takes mono or stereo; a mono sample is duplicated by audio.cpp. */
 private const val MAX_SAMPLE_CHANNELS = 2
 
+/** Channels a recording to transcribe may have; it is mixed down to mono. */
+private const val MAX_RECORDING_CHANNELS = 2
+
 /** Longest recording `POST /transcriptions` takes: VRAM beside the translation model was measured up to here. */
 const val MAX_TRANSCRIBE_SECONDS = 30 * 60
 
@@ -138,8 +141,8 @@ fun validateRecording(bytes: ByteArray, type: String): Double {
             "the sample rate of ${info.sampleRate} Hz is not supported ($MIN_TRANSCRIBE_RATE to $MAX_TRANSCRIBE_RATE Hz)",
         )
     }
-    if (info.channels > MAX_SAMPLE_CHANNELS) {
-        throw UnusableAudio("the recording has ${info.channels} channels (at most $MAX_SAMPLE_CHANNELS)")
+    if (info.channels > MAX_RECORDING_CHANNELS) {
+        throw UnusableAudio("the recording has ${info.channels} channels (at most $MAX_RECORDING_CHANNELS)")
     }
     val seconds = info.frames.toDouble() / info.sampleRate
     if (seconds > MAX_TRANSCRIBE_SECONDS) {

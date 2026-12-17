@@ -58,13 +58,18 @@ private const val OPENING_MAX = OPENING * 4
  * the boundary between two paragraphs, and two short ones (a heading and its paragraph) were taken for one 2-2 group in
  * clean translations, because each resembles its neighbour as much as itself.
  */
-private val SENTENCE_GROUPS: List<Pair<Int, Int>> =
-    listOf(0 to 1, 1 to 0, 1 to 1) + (2..MAX_GROUP).flatMap { k -> listOf(1 to k, k to 1) } + (2 to 2)
+private val SENTENCE_GROUPS: List<Group> =
+    listOf(Group(0, 1), Group(1, 0), Group(1, 1)) +
+        (2..MAX_GROUP).flatMap { k -> listOf(Group(1, k), Group(k, 1)) } +
+        Group(2, 2)
 
 private fun groupsOf(unit: AlignUnit) = when (unit) {
     AlignUnit.Sentences -> SENTENCE_GROUPS
-    AlignUnit.Paragraphs -> SENTENCE_GROUPS.filter { it != 2 to 2 }
+    AlignUnit.Paragraphs -> SENTENCE_GROUPS.filter { it != Group(2, 2) }
 }
+
+/** One step of a path: how many source and target items it takes together. */
+private data class Group(val source: Int, val target: Int)
 
 internal class Sentences(
     /** Unit vectors, one per sentence. */
@@ -204,12 +209,26 @@ internal fun alignSentences(source: Sentences, target: Sentences, unit: AlignUni
     fun distance(i: Int, a: Int, j: Int, b: Int): Double {
         if (a == 0 || b == 0) return unmatched * (a + b)
         val similarity = cos(a, i, b, j)
-        val around = ArrayList<Double>(4)
-        if (i > 0) around += cos(1, i - 1, b, j)
-        if (i + a < n) around += cos(1, i + a, b, j)
-        if (j > 0) around += cos(a, i, 1, j - 1)
-        if (j + b < m) around += cos(a, i, 1, j + b)
-        val neighbours = if (around.isNotEmpty()) around.sum() / around.size else 0.0
+        // The mean similarity of the neighbours there are, without a list: this runs for every cell and group
+        var around = 0.0
+        var count = 0
+        if (i > 0) {
+            around += cos(1, i - 1, b, j)
+            count++
+        }
+        if (i + a < n) {
+            around += cos(1, i + a, b, j)
+            count++
+        }
+        if (j > 0) {
+            around += cos(a, i, 1, j - 1)
+            count++
+        }
+        if (j + b < m) {
+            around += cos(a, i, 1, j + b)
+            count++
+        }
+        val neighbours = if (count > 0) around / count else 0.0
         val embedding = 1 - similarity + NEIGHBOURS * neighbours + PER_SENTENCE * (a + b)
         val length = lengthDistance(sumLengths(source.lengths, i, a) * ratio, sumLengths(target.lengths, j, b).toDouble())
         return ((1 - LENGTH) * embedding + LENGTH * length) * (a + b)
