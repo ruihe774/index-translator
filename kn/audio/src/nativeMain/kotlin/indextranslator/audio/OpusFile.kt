@@ -38,19 +38,20 @@ fun readOggOpus(bytes: ByteArray): Pcm {
         for (packet in ogg.packets) {
             if (at >= samples.size) break
             // A packet whose table of contents was fine can still be one libopus refuses
-            val pcm = try {
+            val count = try {
                 decoder.decode(packet)
             } catch (e: OpusException) {
                 throw UnusableAudio("the Opus audio is damaged (${e.message})")
             }
             var from = 0
             if (skip > 0) {
-                val dropped = minOf(skip, pcm.size)
+                val dropped = minOf(skip, count)
                 from = dropped
                 skip -= dropped
             }
-            val kept = minOf(pcm.size - from, samples.size - at)
-            pcm.copyInto(samples, at, from, from + kept)
+            val kept = minOf(count - from, samples.size - at)
+            // Straight from the decoder's buffer: no array per packet, of which a long recording has tens of thousands
+            decoder.output.copyInto(samples, at, from, from + kept)
             at += kept
         }
     }

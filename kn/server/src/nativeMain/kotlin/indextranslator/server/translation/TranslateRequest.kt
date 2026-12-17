@@ -39,7 +39,7 @@ class TranslateRequest(
     /** The text of the user message. */
     val promptText: String
         get() = if (model.kind == ModelKind.Document) {
-            buildDocumentPrompt(documentDirection(prompt), prompt.text)
+            buildDocumentPrompt(documentDirection(prompt).code, prompt.text)
         } else {
             buildPrompt(prompt)
         }
@@ -127,22 +127,27 @@ fun parseTranslateRequest(body: JsonObject, defaultModel: String): TranslateRequ
     return request
 }
 
-/** Direction code of a document request, e.g. "zh-en". Only valid after [checkDocumentRequest]. */
-private fun documentDirection(prompt: PromptInput): String =
-    "${prompt.sourceLang!!.jsTrim().lowercase()}-${prompt.targetLang.jsTrim().lowercase()}"
+/** The languages of a document request, as the fixed directions name them. */
+private class Direction(val source: String, val target: String) {
+    /** `zh-en`, as [DOCUMENT_DIRECTIONS] lists it. */
+    val code: String get() = "$source-$target"
+}
+
+/** Only valid once [hasSourceLang] holds, as after [checkDocumentRequest]. */
+private fun documentDirection(prompt: PromptInput) =
+    Direction(prompt.sourceLang!!.jsTrim().lowercase(), prompt.targetLang.jsTrim().lowercase())
 
 /** The document model takes a whole text in one of its fixed directions and nothing else. */
 private fun checkDocumentRequest(request: TranslateRequest) {
     val prompt = request.prompt
     val id = request.model.id
     if (!hasSourceLang(prompt.sourceLang)) throw invalid("source_lang is required by $id", "source_lang")
-    val source = prompt.sourceLang!!.jsTrim().lowercase()
-    val target = prompt.targetLang.jsTrim().lowercase()
-    if ("$source-$target" !in DOCUMENT_DIRECTIONS) {
+    val direction = documentDirection(prompt)
+    if (direction.code !in DOCUMENT_DIRECTIONS) {
         throw ApiException(
             400,
             ErrorCode.UnsupportedLanguagePair,
-            "$id does not translate $source to $target",
+            "$id does not translate ${direction.source} to ${direction.target}",
             ErrorDetails(field = "target_lang", supported = DOCUMENT_DIRECTIONS),
         )
     }

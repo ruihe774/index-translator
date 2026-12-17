@@ -124,15 +124,18 @@ class OpusFrameDecoder(sampleRate: Int, private val channels: Int) : AutoCloseab
         }
     }
 
-    /** The interleaved samples of one packet. */
-    fun decode(packet: ByteArray): FloatArray {
+    /** Where [decode] leaves a packet's interleaved samples; overwritten by the next call. */
+    val output: FloatArray get() = pcm
+
+    /** Decodes one packet into [output] and answers how many of its values (interleaved samples) are the packet's. */
+    fun decode(packet: ByteArray): Int {
         val handle = decoder ?: throw OpusException("the Opus decoder was destroyed")
-        val samples = packet.usePinned { input ->
+        val frames = packet.usePinned { input ->
             pcm.usePinned { output ->
                 requireOk("opus_decode_float", opus_decode_float(handle, input.addressOf(0).reinterpret(), packet.size, output.addressOf(0), MAX_FRAME, 0))
             }
         }
-        return pcm.copyOf(samples * channels)
+        return frames * channels
     }
 
     override fun close() {
