@@ -1,9 +1,22 @@
-# On top of detekt's defaults (buildUponDefaultConfig). Formatting is ktlint's, through Spotless (.editorconfig).
+# On top of detekt's defaults (buildUponDefaultConfig). detekt is kept for what the compiler and ktlint do not see
+# (potential bugs, coroutines, exceptions, performance); formatting and style are ktlint's, through Spotless
+# (.editorconfig), so the whole style rule set is off (returns, throws, raw strings, MayBeConstant ...), and so are the
+# rules that count lines, functions and conditions.
 style:
-  MaxLineLength:
-    active: false # ktlint's max-line-length
-  MagicNumber:
-    active: false # binary formats and native calls are full of them
+  active: false
 naming:
   FunctionNaming:
     excludes: ['**/nativeTest/**'] # tests are named in backticks
+complexity:
+  TooManyFunctions:
+    active: false
+  LongMethod:
+    active: false
+  LongParameterList:
+    active: false
+  NestedBlockDepth:
+    active: false
+  ComplexCondition:
+    active: false
+  CyclomaticComplexMethod:
+    allowedComplexity: 25 # the default, 14, flags ordinary parsers; this one only the worst
