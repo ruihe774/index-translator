@@ -1,3 +1,19 @@
-# libsat (src/sat-engine.zig) has no header: its exports, as src/sat-ffi.ts binds them. To be filled in.
+# libsat (src/sat-engine.zig) has no header: these are its exports, as the Zig file declares them (`export fn`) and
+# src/sat-ffi.ts binds them. Nothing here is compiled; the library is linked at build time (vendor/sat/libsat.so).
 package = indextranslator.segment.sat
 ---
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct sat_engine sat_engine;
+
+// A new engine for `threads` threads (the caller's, and threads - 1 workers started by sat_prepare).
+sat_engine *sat_create(uint32_t threads);
+// Allocates weight slot i (64-byte aligned) for the host to fill; NULL if out of memory.
+uint8_t *sat_slot(sat_engine *e, uint32_t i, size_t bytes);
+// Rewrites the weights into the layout the kernels read and starts the worker threads. 0 on success.
+int32_t sat_prepare(sat_engine *e);
+// Runs `rows` sequences of `width` tokens (ids and mask row-major; logits to out, padding left 0). 0 on success, -1 if width > 512.
+int32_t sat_run(sat_engine *e, const int64_t *ids, const float *mask, uint32_t rows, uint32_t width, float *out);
+const char *sat_config(void);
+void sat_destroy(sat_engine *e);
