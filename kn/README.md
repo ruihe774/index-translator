@@ -3,7 +3,8 @@
 An alternative implementation of the server's API (`docs/openapi.yaml`, under `/api/v1`) in Kotlin/Native with Ktor
 (CIO engine). It runs the same engines as the Bun server (`src/`), called directly through cinterop: libllama
 (translation, LaBSE), libsat (sentence segmentation), libaudiocpp (reading aloud, transcription), libopus and libsoxr.
-It does not replace the Bun server and serves no files: there is no web app here.
+It does not replace the Bun server and serves no files: `bun run kn` (`scripts/serve_kn.ts`) serves `public/`, starts
+the executable on a loopback port of its own and reverse proxies `/api/v1` to it.
 
 ## Building
 
@@ -35,6 +36,7 @@ zigbuild scripts' `--target=aarch64-linux-gnu`).
 
 ```sh
 server/build/bin/linuxX64/releaseExecutable/index-translator.kexe --help
+bun run kn [kn arguments]   # web app + API on PORT (3000), from the repository root; KN_BIN, KN_PORT, PUBLIC_DIR
 ```
 
 Settings are the Bun server's (`PORT` / `--port`, ...), less those that do not apply here: `LLAMA_DIR`, `AUDIO_DIR`

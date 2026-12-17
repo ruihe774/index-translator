@@ -4,6 +4,7 @@
   "license": "Unlicense",
   "type": "module",
   "scripts": {
+    "kn": "node_modules/.bin/bun scripts/serve_kn.ts",
     "dev": "OPEN_BROWSER=0 DEV_RELOAD=1 ALLOWED_WEBPAGE_DOMAINS='*' node_modules/.bin/bun --watch src/server.ts",
     "test": "node_modules/.bin/bun test",
     "test:coverage": "node_modules/.bin/bun test --coverage --coverage-reporter=text --coverage-reporter=lcov --coverage-dir=coverage/unit",
