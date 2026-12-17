@@ -6,7 +6,7 @@ style:
   active: false
 naming:
   FunctionNaming:
-    excludes: ['**/nativeTest/**'] # tests are named in backticks
+    excludes: ["**/nativeTest/**"] # tests are named in backticks
 complexity:
   TooManyFunctions:
     active: false
