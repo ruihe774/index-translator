@@ -14,11 +14,11 @@ import indextranslator.core.optionalStringList
 import indextranslator.core.optionalStringMap
 import indextranslator.core.present
 import indextranslator.core.requiredString
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /** Largest image file (this server does not read images, but its limits are the API's). */
 const val MAX_IMAGE_BYTES: Long = 8L * 1024 * 1024
@@ -66,7 +66,12 @@ private fun hasImage(body: JsonObject): Boolean {
     val base64 = if (text.startsWith("data:")) text.substring(text.indexOf(',') + 1) else text
     val bytes = try {
         // ASCII white space is ignored, as JavaScript's Uint8Array.fromBase64 does
-        Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(base64.filterNot { it in " \t\n\r\u000C" })
+        Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(
+            base64.filterNot {
+                it in
+                    " \t\n\r\u000C"
+            },
+        )
     } catch (_: IllegalArgumentException) {
         throw invalid("image must be a base64 string or a data: URL", "image")
     }
@@ -92,7 +97,11 @@ fun parseTranslateRequest(body: JsonObject, defaultModel: String): TranslateRequ
         body.requiredString("text")
     }
     val targetLang = body.optionalString("target_lang", 64)
-    if (targetLang == null || targetLang.isBlank()) throw invalid("target_lang must be a non-empty string", "target_lang")
+    if (targetLang == null ||
+        targetLang.isBlank()
+    ) {
+        throw invalid("target_lang must be a non-empty string", "target_lang")
+    }
 
     val modelId = body.optionalString("model", 64) ?: defaultModel
     val model = Models.find(modelId) ?: throw invalid("unknown model \"$modelId\"; see GET /api/v1/models", "model")

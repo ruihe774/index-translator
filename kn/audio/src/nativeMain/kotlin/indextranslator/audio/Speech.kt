@@ -146,7 +146,9 @@ fun validateRecording(bytes: ByteArray, type: String): Double {
     }
     val seconds = info.frames.toDouble() / info.sampleRate
     if (seconds > MAX_TRANSCRIBE_SECONDS) {
-        throw UnusableAudio("the recording is too long (${kotlin.math.round(seconds).toLong()} s; at most $MAX_TRANSCRIBE_SECONDS s)")
+        throw UnusableAudio(
+            "the recording is too long (${kotlin.math.round(seconds).toLong()} s; at most $MAX_TRANSCRIBE_SECONDS s)",
+        )
     }
     return seconds
 }

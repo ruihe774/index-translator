@@ -3,6 +3,8 @@
 
 package indextranslator.audio
 
+import cnames.structs.OpusDecoder
+import cnames.structs.OpusEncoder
 import indextranslator.audio.opus.OPUS_APPLICATION_RESTRICTED_CELT
 import indextranslator.audio.opus.OPUS_GET_LOOKAHEAD_REQUEST
 import indextranslator.audio.opus.OPUS_SET_BANDWIDTH_REQUEST
@@ -16,23 +18,21 @@ import indextranslator.audio.opus.opus_encoder_create
 import indextranslator.audio.opus.opus_encoder_ctl
 import indextranslator.audio.opus.opus_encoder_destroy
 import indextranslator.audio.opus.opus_strerror
-import cnames.structs.OpusDecoder
-import cnames.structs.OpusEncoder
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.free
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
-import kotlinx.cinterop.UByteVar
-import kotlinx.cinterop.allocArray
-import kotlinx.cinterop.nativeHeap
-import kotlinx.cinterop.readBytes
-import kotlinx.cinterop.free
 
 /** libopus refused a call. */
 class OpusException(message: String) : Exception(message)
@@ -98,7 +98,10 @@ class OpusFrameEncoder(
     fun encode(frame: FloatArray): ByteArray {
         val packet = packet ?: throw OpusException("the Opus encoder was destroyed")
         val length = frame.usePinned { pinned ->
-            requireOk("opus_encode_float", opus_encode_float(live(), pinned.addressOf(0), frame.size / channels, packet, MAX_PACKET))
+            requireOk(
+                "opus_encode_float",
+                opus_encode_float(live(), pinned.addressOf(0), frame.size / channels, packet, MAX_PACKET),
+            )
         }
         return packet.readBytes(length)
     }
@@ -133,7 +136,17 @@ class OpusFrameDecoder(sampleRate: Int, private val channels: Int) : AutoCloseab
         val handle = decoder ?: throw OpusException("the Opus decoder was destroyed")
         val frames = packet.usePinned { input ->
             pcm.usePinned { output ->
-                requireOk("opus_decode_float", opus_decode_float(handle, input.addressOf(0).reinterpret(), packet.size, output.addressOf(0), MAX_FRAME, 0))
+                requireOk(
+                    "opus_decode_float",
+                    opus_decode_float(
+                        handle,
+                        input.addressOf(0).reinterpret(),
+                        packet.size,
+                        output.addressOf(0),
+                        MAX_FRAME,
+                        0,
+                    ),
+                )
             }
         }
         return frames * channels

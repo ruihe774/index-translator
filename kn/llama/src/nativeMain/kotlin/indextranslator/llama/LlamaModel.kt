@@ -3,6 +3,9 @@
 
 package indextranslator.llama
 
+import cnames.structs.llama_context
+import cnames.structs.llama_model
+import cnames.structs.llama_vocab
 import indextranslator.core.log
 import indextranslator.llama.capi.llama_batch
 import indextranslator.llama.capi.llama_batch_free
@@ -26,9 +29,6 @@ import indextranslator.llama.capi.llama_sampler_sample
 import indextranslator.llama.capi.llama_token_to_piece
 import indextranslator.llama.capi.llama_tokenize
 import indextranslator.llama.capi.llama_vocab_is_eog
-import cnames.structs.llama_context
-import cnames.structs.llama_model
-import cnames.structs.llama_vocab
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CValue
 import kotlinx.cinterop.convert
@@ -203,7 +203,9 @@ class LlamaModel private constructor(
             val templateText = llama_model_chat_template(model, null)?.toKString().orEmpty()
             if ("<|im_start|>" !in templateText) {
                 llama_model_free(model)
-                throw EngineException("the model's chat template is not ChatML, which is the only format this engine writes")
+                throw EngineException(
+                    "the model's chat template is not ChatML, which is the only format this engine writes",
+                )
             }
             // Whatever a later step fails to build is freed here, in the reverse order of creation.
             var ctx: CPointer<llama_context>? = null
@@ -213,9 +215,23 @@ class LlamaModel private constructor(
                 // Rejected drafts are taken back out of the recurrent layers, which keep a copy of their state per draft token.
                 val nRsSeq = if (useMtp) MTP_DRAFT else 0
                 ctx = newContext(model, options.ctxSize, options.threads, nRsSeq)
-                    ?: throw EngineException("llama.cpp could not create a ${options.ctxSize}-token context (out of memory?)")
+                    ?: throw EngineException(
+                        "llama.cpp could not create a ${options.ctxSize}-token context (out of memory?)",
+                    )
                 batch = DecodeBatch(ctx)
-                mtp = if (useMtp) MtpDrafter.create(model, ctx, batch, options.ctxSize, options.threads, MTP_DRAFT) else null
+                mtp =
+                    if (useMtp) {
+                        MtpDrafter.create(
+                            model,
+                            ctx,
+                            batch,
+                            options.ctxSize,
+                            options.threads,
+                            MTP_DRAFT,
+                        )
+                    } else {
+                        null
+                    }
                 val status = when {
                     !options.mtp -> MtpStatus.Off
                     !eligible -> MtpStatus.Ineligible
@@ -249,25 +265,29 @@ class LlamaModel private constructor(
          * longest draft a multi-token prediction step may verify, so a verification of up to nRsSeq + 1 tokens wants
          * logits for each.
          */
-        private fun newContext(model: CPointer<llama_model>, ctxSize: Int, threads: Int, nRsSeq: Int): CPointer<llama_context>? =
-            llama_init_from_model(
-                model,
-                llama_context_default_params().copy {
-                    n_ctx = ctxSize.convert()
-                    n_batch = BATCH_SIZE.convert()
-                    n_seq_max = 1.convert()
-                    n_rs_seq = nRsSeq.convert()
-                    // Logits are only wanted for the last token of a decode, or for each token of an MTP verification
-                    // (the last token and the drafts). The default (n_batch) reserves n_batch * n_vocab floats, about
-                    // 0.4 GiB of GPU memory for a vocabulary of 248K. More outputs in one batch would abort in
-                    // llama.cpp (an assertion), not fail.
-                    n_outputs_max = (nRsSeq + 1).convert()
-                    if (threads > 0) {
-                        n_threads = threads
-                        n_threads_batch = threads
-                    }
-                },
-            )
+        private fun newContext(
+            model: CPointer<llama_model>,
+            ctxSize: Int,
+            threads: Int,
+            nRsSeq: Int,
+        ): CPointer<llama_context>? = llama_init_from_model(
+            model,
+            llama_context_default_params().copy {
+                n_ctx = ctxSize.convert()
+                n_batch = BATCH_SIZE.convert()
+                n_seq_max = 1.convert()
+                n_rs_seq = nRsSeq.convert()
+                // Logits are only wanted for the last token of a decode, or for each token of an MTP verification
+                // (the last token and the drafts). The default (n_batch) reserves n_batch * n_vocab floats, about
+                // 0.4 GiB of GPU memory for a vocabulary of 248K. More outputs in one batch would abort in
+                // llama.cpp (an assertion), not fail.
+                n_outputs_max = (nRsSeq + 1).convert()
+                if (threads > 0) {
+                    n_threads = threads
+                    n_threads_batch = threads
+                }
+            },
+        )
     }
 }
 

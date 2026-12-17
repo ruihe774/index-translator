@@ -68,10 +68,15 @@ class TranscriptionFeature(
     /** `separate` of `POST /transcriptions`: `auto` (the default), `true` or `false`; `true` needs the separation model. */
     private fun parseSeparate(value: String?): SeparateMode = when (value) {
         null, "auto" -> SeparateMode.Auto
+
         "false" -> SeparateMode.Off
-        "true" -> if (service.canSeparate()) SeparateMode.On else {
+
+        "true" -> if (service.canSeparate()) {
+            SeparateMode.On
+        } else {
             throw invalid("separate is true but the voice separation model is not installed", "separate")
         }
+
         else -> throw invalid("separate must be auto, true or false", "separate")
     }
 
@@ -117,6 +122,7 @@ class TranscriptionFeature(
         val done = service.transcribe(request) { progress ->
             when (progress) {
                 is TranscribeProgress.Stage -> emit.emit("stage", TranscriptionStageEvent(progress.stage))
+
                 is TranscribeProgress.Found -> {
                     speakers += progress.segment.speaker
                     val s = progress.segment
@@ -132,6 +138,9 @@ class TranscriptionFeature(
                     if (done.separated) "" else " (music? try separate=true)",
             )
         }
-        emit.emit("done", TranscriptionDoneEvent(done.duration, speakers.toList(), done.separated, done.trimmed, done.truncated))
+        emit.emit(
+            "done",
+            TranscriptionDoneEvent(done.duration, speakers.toList(), done.separated, done.trimmed, done.truncated),
+        )
     }
 }

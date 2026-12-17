@@ -49,6 +49,7 @@ class Line(
                 active = ticket
                 ticket.granted.complete(true)
             }
+
             waiting.size >= maxWaiting -> throw ApiException(
                 429,
                 ErrorCode.QueueFull,
@@ -56,6 +57,7 @@ class Line(
                 ErrorDetails(maxQueue = maxWaiting),
                 mapOf("retry-after" to "10"),
             )
+
             else -> {
                 waiting.addLast(ticket)
                 onPosition?.invoke(waiting.size)

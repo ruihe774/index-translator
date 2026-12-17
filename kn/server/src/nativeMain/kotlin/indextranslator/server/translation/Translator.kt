@@ -12,8 +12,8 @@ import indextranslator.api.TokenizeResponse
 import indextranslator.api.TranslateResponse
 import indextranslator.api.Usage
 import indextranslator.core.ApiException
-import indextranslator.core.Cancelled
 import indextranslator.core.CONTEXT_MARGIN
+import indextranslator.core.Cancelled
 import indextranslator.core.Config
 import indextranslator.core.Line
 import indextranslator.core.Ticket
@@ -22,11 +22,11 @@ import indextranslator.core.withTicket
 import indextranslator.llama.EngineException
 import indextranslator.llama.GenerationEvent
 import indextranslator.llama.TextEngine
-import kotlin.time.DurationUnit
-import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
+import kotlin.time.DurationUnit
+import kotlin.time.TimeSource
 
 private const val DEFAULT_OUTPUT_RATIO = 4
 private const val DEFAULT_OUTPUT_FLOOR = 512
@@ -108,7 +108,10 @@ internal class Translator(
         val cleaner = OutputCleaner()
         engine.generate(budget.prompt, budget.maxOutputTokens).collect { event ->
             when (event) {
-                is GenerationEvent.Delta -> cleaner.push(event.text).takeIf { it.isNotEmpty() }?.let { emit(RunEvent.Delta(it)) }
+                is GenerationEvent.Delta -> cleaner.push(event.text).takeIf {
+                    it.isNotEmpty()
+                }?.let { emit(RunEvent.Delta(it)) }
+
                 is GenerationEvent.Done -> {
                     cleaner.flush().takeIf { it.isNotEmpty() }?.let { emit(RunEvent.Delta(it)) }
                     emit(event.toRunEvent(queueMs, budget.promptTokens))

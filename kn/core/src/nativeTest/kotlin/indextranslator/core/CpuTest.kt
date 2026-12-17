@@ -1,13 +1,13 @@
 package indextranslator.core
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.uuid.Uuid
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.writeString
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.uuid.Uuid
 
 class CpuTest {
     private val root = Path("/tmp", "cpu-test-${Uuid.random()}")

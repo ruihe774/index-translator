@@ -2,6 +2,8 @@
 
 package indextranslator.server.translation
 
+import indextranslator.api.DeltaEvent
+import indextranslator.api.DoneEvent
 import indextranslator.api.EngineStatus
 import indextranslator.api.ErrorCode
 import indextranslator.api.GpuMemory
@@ -9,22 +11,20 @@ import indextranslator.api.LanguageList
 import indextranslator.api.ModelInfo
 import indextranslator.api.ModelList
 import indextranslator.api.StartEvent
-import indextranslator.api.DeltaEvent
-import indextranslator.api.DoneEvent
 import indextranslator.core.Config
 import indextranslator.core.Line
 import indextranslator.core.exists
 import indextranslator.core.invalid
+import indextranslator.core.present
 import indextranslator.core.unavailable
 import indextranslator.core.withTicket
-import indextranslator.core.present
 import indextranslator.llama.LlamaEngine
 import indextranslator.llama.TextEngine
-import indextranslator.server.untilClientGone
 import indextranslator.server.Emitter
 import indextranslator.server.Jobs
 import indextranslator.server.emit
 import indextranslator.server.receiveJsonObject
+import indextranslator.server.untilClientGone
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
 import kotlinx.coroutines.CancellationException
@@ -128,7 +128,9 @@ internal suspend fun emitTranslation(events: Flow<RunEvent>, emitter: Emitter) {
         when (event) {
             is RunEvent.Start ->
                 emitter.emit("start", StartEvent(event.model, event.promptTokens, event.maxOutputTokens, event.queueMs))
+
             is RunEvent.Delta -> emitter.emit("delta", DeltaEvent(event.text))
+
             is RunEvent.Done -> emitter.emit("done", DoneEvent(event.finishReason, event.usage, event.timings))
         }
     }

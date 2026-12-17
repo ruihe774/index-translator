@@ -3,12 +3,12 @@
 
 package indextranslator.audio
 
-import kotlin.math.abs
 import kotlinx.io.Buffer
 import kotlinx.io.readByteArray
 import kotlinx.io.writeIntLe
 import kotlinx.io.writeShortLe
 import kotlinx.io.writeString
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -84,13 +84,22 @@ private fun parseWav(bytes: ByteArray): WavLayout {
                 sampleRate = bytes.u32le(body + 4)
                 bits = bytes.u16le(body + 14)
                 // The real format is the first field of the sub-format GUID.
-                if (format == FORMAT_EXTENSIBLE && size >= 26 && body + 26 <= bytes.size) format = bytes.u16le(body + 24)
+                if (format == FORMAT_EXTENSIBLE && size >= 26 &&
+                    body + 26 <= bytes.size
+                ) {
+                    format = bytes.u16le(body + 24)
+                }
                 encoding = "format $format, $bits bits"
             }
+
             bytes.hasTag(start, "data") -> {
                 if (encoding.isEmpty()) throw UnusableAudio("the WAV file has no format before its audio")
                 if (!supported(format, bits)) throw UnusableAudio("the WAV encoding is not supported ($encoding)")
-                if (channels < 1 || sampleRate < 1) throw UnusableAudio("the WAV file has no channels or no sample rate")
+                if (channels < 1 ||
+                    sampleRate < 1
+                ) {
+                    throw UnusableAudio("the WAV file has no channels or no sample rate")
+                }
                 // A recorder that could not seek back leaves the size at zero or all ones: take what is there.
                 val end = min(body + size, bytes.size.toLong()).toInt()
                 val frames = (end - body) / (bits / 8) / channels
@@ -118,13 +127,18 @@ fun readWav(bytes: ByteArray): Pcm {
     val body = layout.body
     when (layout.format to layout.bits) {
         FORMAT_PCM to 8 -> for (i in out.indices) out[i] = (bytes.u8(body + i) - 128) / 128f
+
         FORMAT_PCM to 16 -> for (i in out.indices) out[i] = bytes.i16le(body + i * 2) / 32768f
+
         FORMAT_PCM to 24 -> for (i in out.indices) {
             val at = body + i * 3
             out[i] = (((bytes[at + 2].toInt() shl 16) or bytes.u16le(at)) / 8388608.0).toFloat()
         }
+
         FORMAT_PCM to 32 -> for (i in out.indices) out[i] = (bytes.i32le(body + i * 4) / 2147483648.0).toFloat()
+
         FORMAT_FLOAT to 32 -> for (i in out.indices) out[i] = Float.fromBits(bytes.i32le(body + i * 4))
+
         else -> for (i in out.indices) {
             val at = body + i * width
             out[i] = Double.fromBits(bytes.u32le(at) or (bytes.u32le(at + 4) shl 32)).toFloat()

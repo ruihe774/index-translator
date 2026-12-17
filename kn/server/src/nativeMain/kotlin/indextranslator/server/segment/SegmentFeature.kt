@@ -10,6 +10,7 @@ import indextranslator.api.FeatureStatus
 import indextranslator.api.SegmentHealth
 import indextranslator.api.Segmentation
 import indextranslator.core.Config
+import indextranslator.core.LazyModel
 import indextranslator.core.Line
 import indextranslator.core.invalid
 import indextranslator.core.optionalStringList
@@ -20,7 +21,6 @@ import indextranslator.segment.MAX_ALIGN_CHARS
 import indextranslator.segment.MAX_ALIGN_SENTENCES
 import indextranslator.segment.MAX_SEGMENT_CHARS
 import indextranslator.segment.MAX_SEGMENT_TEXTS
-import indextranslator.core.LazyModel
 import indextranslator.segment.Segmenter
 import indextranslator.segment.missingSegmentModels
 import indextranslator.server.receiveJsonObject
@@ -52,7 +52,9 @@ class SegmentFeature(private val config: Config, private val line: Line, scope: 
 
     suspend fun align(call: ApplicationCall) {
         val request = parseAlignRequest(call.receiveJsonObject())
-        val pairs = call.untilClientGone { line.withTicket { segmenter.align(request.unit, request.source, request.target) } }
+        val pairs = call.untilClientGone {
+            line.withTicket { segmenter.align(request.unit, request.source, request.target) }
+        }
         call.respond(Alignment(pairs))
     }
 
@@ -67,7 +69,10 @@ class SegmentFeature(private val config: Config, private val line: Line, scope: 
             throw invalid("texts must hold at most $MAX_SEGMENT_CHARS UTF-16 code units in all", "texts")
         }
         if (segmenter.sentences.state == FeatureStatus.Unavailable) {
-            throw unavailable(ErrorCode.SegmentUnavailable, segmenter.sentences.error ?: "sentence segmentation is not available")
+            throw unavailable(
+                ErrorCode.SegmentUnavailable,
+                segmenter.sentences.error ?: "sentence segmentation is not available",
+            )
         }
         return texts
     }
@@ -77,6 +82,7 @@ class SegmentFeature(private val config: Config, private val line: Line, scope: 
     private fun parseAlignRequest(body: JsonObject): AlignRequest {
         val unit = when (val raw = body.present("unit")) {
             null -> AlignUnit.Sentences
+
             else -> when ((raw as? JsonPrimitive)?.takeIf { it.isString }?.content) {
                 "sentences" -> AlignUnit.Sentences
                 "paragraphs" -> AlignUnit.Paragraphs

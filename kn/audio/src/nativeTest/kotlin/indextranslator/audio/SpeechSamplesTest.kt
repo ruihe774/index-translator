@@ -1,7 +1,7 @@
 package indextranslator.audio
 
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.test.Test
@@ -11,7 +11,13 @@ import kotlin.test.assertTrue
 
 private fun tone(seconds: Double, rate: Int, channels: Int = 1): Pcm {
     val n = (seconds * rate).toInt()
-    return Pcm(FloatArray(n * channels) { (0.3 * sin(2 * PI * 220 * (it / channels).toDouble() / rate)).toFloat() }, rate, channels)
+    return Pcm(
+        FloatArray(n * channels) {
+            (0.3 * sin(2 * PI * 220 * (it / channels).toDouble() / rate)).toFloat()
+        },
+        rate,
+        channels,
+    )
 }
 
 private fun assertRefused(part: String, block: () -> Unit) {
@@ -30,7 +36,9 @@ class SpeechSamplesTest {
     @Test
     fun a_sample_with_the_wrong_rate_channels_or_length_is_refused_with_the_reason() {
         assertRefused("the sample cannot be used: not a WAV file") { validateSample(ByteArray(10)) }
-        assertRefused("the sample rate of 22050 Hz is not supported (it must be 44100 Hz)") { validateSample(writeWav(tone(3.0, 22_050))) }
+        assertRefused("the sample rate of 22050 Hz is not supported (it must be 44100 Hz)") {
+            validateSample(writeWav(tone(3.0, 22_050)))
+        }
         assertRefused("has 3 channels (at most 2)") { validateSample(writeWav(tone(2.0, 44_100, 3))) }
         assertRefused("the sample is too short (0.50 s; at least 1 s)") { validateSample(writeWav(tone(0.5, 44_100))) }
         assertRefused("the sample is too long (15.5 s; at most 15 s)") { validateSample(writeWav(tone(15.5, 44_100))) }
@@ -52,9 +60,15 @@ class SpeechSamplesTest {
     @Test
     fun a_recording_to_transcribe_is_checked_from_its_header() {
         assertEquals(2.0, validateRecording(writeWav(tone(2.0, 16_000)), WAV_TYPE), 1e-9)
-        assertRefused("the sample rate of 8000 Hz is not supported (16000 to 48000 Hz)") { validateRecording(writeWav(tone(1.0, 8_000)), WAV_TYPE) }
-        assertRefused("the recording has 3 channels (at most 2)") { validateRecording(writeWav(tone(1.0, 16_000, 3)), WAV_TYPE) }
-        assertRefused("the recording cannot be used: not an Ogg file") { validateRecording(writeWav(tone(1.0, 16_000)), OPUS_TYPE) }
+        assertRefused("the sample rate of 8000 Hz is not supported (16000 to 48000 Hz)") {
+            validateRecording(writeWav(tone(1.0, 8_000)), WAV_TYPE)
+        }
+        assertRefused("the recording has 3 channels (at most 2)") {
+            validateRecording(writeWav(tone(1.0, 16_000, 3)), WAV_TYPE)
+        }
+        assertRefused("the recording cannot be used: not an Ogg file") {
+            validateRecording(writeWav(tone(1.0, 16_000)), OPUS_TYPE)
+        }
         assertRefused("the recording cannot be used: not a WAV file") { validateRecording(ByteArray(10), WAV_TYPE) }
     }
 

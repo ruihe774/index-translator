@@ -35,9 +35,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
@@ -122,8 +122,10 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
     /** Why speech cannot run at all, checked each time so an install does not need a restart. */
     private fun missing(): String? = when {
         !config.speech -> "reading aloud is turned off (SPEECH=0)"
+
         !config.speechModelDir.exists() ->
             "the speech model is not installed; ${fetchAdvice(SPEECH_MODEL_ID)}"
+
         else -> null
     }
 
@@ -245,9 +247,11 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
     /** Why transcription cannot run, or null when it can be tried. */
     fun transcribeProblem(): String? = when {
         !config.transcribe -> "transcription is turned off (TRANSCRIBE=0)"
+
         // Reading aloud may be off or its model missing: transcription needs only the engine and its own model.
         findTranscribeModel(config) == null ->
             "the transcription model is not installed; ${fetchAdvice(TRANSCRIBE_MODEL_ID)}"
+
         else -> null
     }
 
@@ -264,7 +268,15 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
             val result = runToConfirmation(flag) { transcribe(models, request.file, flag, onProgress) }
             log(
                 "speech",
-                (if (result != null) "recording of ${kotlin.math.round(result.duration).toLong()} s transcribed" else "transcription stopped") +
+                (
+                    if (result !=
+                        null
+                    ) {
+                        "recording of ${kotlin.math.round(result.duration).toLong()} s transcribed"
+                    } else {
+                        "transcription stopped"
+                    }
+                    ) +
                     " (${started.elapsedNow().inWholeMilliseconds} ms)",
             )
             result ?: throw Cancelled()
@@ -280,7 +292,11 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
         if (problem != null || modelPath == null) throw SpeechException(problem ?: "the transcription model is gone")
         val separation = if (request.separate == SeparateMode.Off) null else findSeparationModel(config)
         val musicModel = Path(config.transcribeModelDir, MUSIC_MODEL_FILE)
-        if (request.separate == SeparateMode.On && separation == null) throw SeparationException("the separation model is gone")
+        if (request.separate == SeparateMode.On &&
+            separation == null
+        ) {
+            throw SeparationException("the separation model is gone")
+        }
         return TranscribeModels(
             transcriber = options(modelPath, ModelFamily.Transcribe),
             voiceActivity = options(Path(sileroDirectory, SILERO_WEIGHTS), ModelFamily.VoiceActivity, Backend.Cpu),
@@ -359,7 +375,11 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
             if (abort.raised) throw Cancelled()
             started()
             val upload = synchronized(lock) { uploads[request.voice]?.also { it.users++ } }
-            if (upload == null && request.voice.startsWith(UPLOAD_PREFIX)) throw SpeechException("the voice was deleted")
+            if (upload == null &&
+                request.voice.startsWith(UPLOAD_PREFIX)
+            ) {
+                throw SpeechException("the voice was deleted")
+            }
             val source = if (upload != null) {
                 VoiceSource.Upload(upload.file)
             } else {

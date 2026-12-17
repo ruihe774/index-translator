@@ -57,9 +57,12 @@ data class Config(
         val SETTINGS: Map<String, String> = linkedMapOf(
             "HOST" to "address to listen on (default 127.0.0.1; no authentication, keep it on loopback)",
             "PORT" to "port to listen on (default 3000)",
-            "ALLOWED_ORIGINS" to "browser origins allowed to call the API cross-origin, comma separated: https://app.example.com, https://*.example.com",
-            "ALLOWED_HOSTS" to "extra Host header names (comma separated: app.example.com, *.example.com, name:port), needed when HOST is 0.0.0.0 or ::",
-            "MODELS_DIR" to "directory with the GGUF translation models (default ../models from the working directory's repository, else models/)",
+            "ALLOWED_ORIGINS" to
+                "browser origins allowed to call the API cross-origin, comma separated: https://app.example.com, https://*.example.com",
+            "ALLOWED_HOSTS" to
+                "extra Host header names (comma separated: app.example.com, *.example.com, name:port), needed when HOST is 0.0.0.0 or ::",
+            "MODELS_DIR" to
+                "directory with the GGUF translation models (default ../models from the working directory's repository, else models/)",
             "DEFAULT_MODEL" to "model loaded at startup (default index-translate-9b)",
             "CTX_SIZE" to "context size shared by prompt and output (default 65536)",
             "MAX_INPUT_TOKENS" to "largest accepted prompt, in tokens (default 28000)",
@@ -70,16 +73,20 @@ data class Config(
                 "0 turns multi-token prediction off (default on where all layers are on a GPU with 16 GiB or more)",
             "SPEECH" to "0 turns reading aloud off (default on)",
             "SPEECH_MODEL_DIR" to "directory with the speech model (default MODELS_DIR/IndexTTS2.5-GGUF)",
-            "SEPARATION_MODEL_DIR" to "directory with the voice separation model (default MODELS_DIR/Mel-Band-RoFormer-GGUF)",
+            "SEPARATION_MODEL_DIR" to
+                "directory with the voice separation model (default MODELS_DIR/Mel-Band-RoFormer-GGUF)",
             "VOICES_DIR" to "directory with the voice recordings, one .wav each (default voices/)",
             "SPEECH_BACKEND" to "speech backend: vulkan (default) or cpu",
             "SPEECH_IDLE_UNLOAD" to "seconds without speech before the model is freed; 0 never (default 300)",
             "TRANSCRIBE" to "0 turns transcription (a preview) off (default on)",
-            "TRANSCRIBE_MODEL_DIR" to "directory with the transcription model (default MODELS_DIR/MOSS-Transcribe-Diarize-GGUF)",
+            "TRANSCRIBE_MODEL_DIR" to
+                "directory with the transcription model (default MODELS_DIR/MOSS-Transcribe-Diarize-GGUF)",
             "SEGMENT" to "0 turns sentence segmentation off (default on)",
             "SEGMENT_MODEL_DIR" to "directory with the sentence segmentation model (default MODELS_DIR/sat-3l-sm)",
-            "SEGMENT_THREADS" to "CPU threads for sentence segmentation and alignment (default the performance cores, at most 8)",
-            "SEGMENT_IDLE_UNLOAD" to "seconds without segmentation (or alignment) before its model is freed; 0 never (default 300)",
+            "SEGMENT_THREADS" to
+                "CPU threads for sentence segmentation and alignment (default the performance cores, at most 8)",
+            "SEGMENT_IDLE_UNLOAD" to
+                "seconds without segmentation (or alignment) before its model is freed; 0 never (default 300)",
             "ALIGN" to "0 turns matching the sentences of a source and its translation off (default on)",
             "ALIGN_MODEL_DIR" to "directory with the sentence alignment model (default MODELS_DIR/labse)",
         )
@@ -121,7 +128,9 @@ data class Config(
                 appendLine()
                 appendLine("Usage: $command [--setting value ...]")
                 appendLine()
-                appendLine("Every setting is a flag (--port 8080 or --port=8080) or an environment variable (PORT=8080);")
+                appendLine(
+                    "Every setting is a flag (--port 8080 or --port=8080) or an environment variable (PORT=8080);",
+                )
                 appendLine("the flag wins. Settings:")
                 appendLine()
                 rows.forEach { (flag, help) -> appendLine("  ${flag.padEnd(width)}  $help") }
@@ -159,7 +168,8 @@ private class Settings(private val env: Map<String, String>, private val root: P
         if (largestInput < 1) throw ConfigException("CTX_SIZE must be at least ${CONTEXT_MARGIN + 2}, got $ctxSize")
         if (maxInputTokens > largestInput) {
             throw ConfigException(
-                "MAX_INPUT_TOKENS must be at most $largestInput for CTX_SIZE=$ctxSize (MAX_INPUT_TOKENS + $CONTEXT_MARGIN " +
+                "MAX_INPUT_TOKENS must be at most $largestInput for CTX_SIZE=$ctxSize " +
+                    "(MAX_INPUT_TOKENS + $CONTEXT_MARGIN " +
                     "must be less than CTX_SIZE, leaving room for output), got $maxInputTokens",
             )
         }

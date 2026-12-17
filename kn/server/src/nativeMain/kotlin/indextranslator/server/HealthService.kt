@@ -14,8 +14,8 @@ import indextranslator.core.invalid
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.atomicfu.atomic
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
@@ -37,6 +37,7 @@ class HealthService(private val app: App) {
         when (call.request.queryParameters["visible"]) {
             // QoS leases are a Windows matter (src/qos.ts); this server runs on Linux, so the value is only checked
             null, "true", "false" -> Unit
+
             else -> throw invalid("visible must be true or false", "visible")
         }
         val translation = app.translation
@@ -56,6 +57,15 @@ class HealthService(private val app: App) {
             webpage = OptionalFeature(Availability.Unavailable, "this server does not fetch web pages"),
             push = OptionalFeature(Availability.Unavailable, "push notifications are not implemented by this server"),
         )
-        call.respond(if (health.status == EngineStatus.Ready) HttpStatusCode.OK else HttpStatusCode.ServiceUnavailable, health)
+        call.respond(
+            if (health.status ==
+                EngineStatus.Ready
+            ) {
+                HttpStatusCode.OK
+            } else {
+                HttpStatusCode.ServiceUnavailable
+            },
+            health,
+        )
     }
 }

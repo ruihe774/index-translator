@@ -1,6 +1,11 @@
 package indextranslator.core
 
 import indextranslator.api.FeatureStatus
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -8,11 +13,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runTest
 
 private class TestFailure(message: String, cause: Throwable?) : Exception(message, cause)
 
@@ -24,8 +24,19 @@ class LazyModelTest {
         var unloads = 0
         val gate = CompletableDeferred<Unit>()
         val model = LazyModel(
-            parentScope = backgroundScope, tag = "test", label = "model", idleUnload = 60.seconds, missing = { null }, failure = ::TestFailure,
-            load = { gate.await(); loads++ }, unload = { unloads++ },
+            parentScope = backgroundScope,
+            tag = "test",
+            label = "model",
+            idleUnload = 60.seconds,
+            missing = {
+                null
+            },
+            failure = ::TestFailure,
+            load = {
+                gate.await()
+                loads++
+            },
+            unload = { unloads++ },
         )
         assertEquals(FeatureStatus.Stopped, model.state)
         val a = launch { model.ready() }
@@ -56,8 +67,16 @@ class LazyModelTest {
         var unloads = 0
         val gate = CompletableDeferred<Unit>()
         val model = LazyModel(
-            parentScope = backgroundScope, tag = "test", label = "model", idleUnload = 60.seconds, missing = { null }, failure = ::TestFailure,
-            load = { gate.await() }, unload = { unloads++ },
+            parentScope = backgroundScope,
+            tag = "test",
+            label = "model",
+            idleUnload = 60.seconds,
+            missing = {
+                null
+            },
+            failure = ::TestFailure,
+            load = { gate.await() },
+            unload = { unloads++ },
         )
         val release = model.hold()
         val request = launch {
@@ -84,8 +103,16 @@ class LazyModelTest {
     fun a_failed_load_is_recorded_and_tried_again_by_the_next_request() = runTest {
         var attempts = 0
         val model = LazyModel(
-            parentScope = backgroundScope, tag = "test", label = "model", idleUnload = Duration.ZERO, missing = { null }, failure = ::TestFailure,
-            load = { if (++attempts == 1) throw IllegalStateException("no memory") }, unload = {},
+            parentScope = backgroundScope,
+            tag = "test",
+            label = "model",
+            idleUnload = Duration.ZERO,
+            missing = {
+                null
+            },
+            failure = ::TestFailure,
+            load = { if (++attempts == 1) throw IllegalStateException("no memory") },
+            unload = {},
         )
         val e = assertFailsWith<TestFailure> { model.ready() }
         assertEquals("the model could not be loaded: no memory", e.message)
@@ -98,7 +125,8 @@ class LazyModelTest {
 
     @Test
     fun a_missing_model_is_unavailable_whatever_else_is_true() = runTest {
-        val model = LazyModel(backgroundScope, "test", "model", Duration.ZERO, { "not installed" }, ::TestFailure, {}, {})
+        val model =
+            LazyModel(backgroundScope, "test", "model", Duration.ZERO, { "not installed" }, ::TestFailure, {}, {})
         assertEquals(FeatureStatus.Unavailable, model.state)
         assertEquals("not installed", model.error)
     }
@@ -110,8 +138,20 @@ class LazyModelTest {
         val unloading = CompletableDeferred<Unit>()
         val finish = CompletableDeferred<Unit>()
         val model = LazyModel(
-            parentScope = backgroundScope, tag = "test", label = "model", idleUnload = 1.seconds, missing = { null }, failure = ::TestFailure,
-            load = { loads++ }, unload = { unloading.complete(Unit); finish.await(); unloads++ },
+            parentScope = backgroundScope,
+            tag = "test",
+            label = "model",
+            idleUnload = 1.seconds,
+            missing = {
+                null
+            },
+            failure = ::TestFailure,
+            load = { loads++ },
+            unload = {
+                unloading.complete(Unit)
+                finish.await()
+                unloads++
+            },
         )
         model.ready()
         advanceTimeBy(1_001)

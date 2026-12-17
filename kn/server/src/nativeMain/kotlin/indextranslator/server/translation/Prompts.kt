@@ -16,7 +16,12 @@ fun buildDocumentPrompt(direction: String, text: String): String {
     val template = requireNotNull(NATIVELONG_TEMPLATES[direction]) { "no document template for $direction" }
     val match = PLACEHOLDER.find(template) ?: return template.jsTrim()
     // The text goes in as it is: no replacement syntax applies to it
-    return (template.substring(0, match.range.first) + text.jsTrim() + template.substring(match.range.last + 1)).jsTrim()
+    return (
+        template.substring(
+            0,
+            match.range.first,
+        ) + text.jsTrim() + template.substring(match.range.last + 1)
+        ).jsTrim()
 }
 
 /** A language the prompts name; `zh` is its name as the prompt writes it. */
@@ -89,8 +94,7 @@ private fun sourceName(lang: String?): String = if (hasSourceLang(lang)) languag
  * order they were written; the glossary's terms are listed in that order.
  */
 private fun jsKeyOrder(keys: Collection<String>): List<String> {
-    fun index(key: String): Long? =
-        key.toLongOrNull()?.takeIf { it in 0 until 4_294_967_295L && it.toString() == key }
+    fun index(key: String): Long? = key.toLongOrNull()?.takeIf { it in 0 until 4_294_967_295L && it.toString() == key }
     val (integers, others) = keys.partition { index(it) != null }
     return integers.sortedBy { index(it) } + others
 }
@@ -122,14 +126,18 @@ private fun listPrefixLength(line: String): Int {
                         while (j < line.length && line[j].isJsSpace()) j++
                         j
                     }
+
                     j < line.length && line[j].isJsSpace() -> {
                         while (j < line.length && line[j].isJsSpace()) j++
                         j
                     }
+
                     else -> return i
                 }
             }
+
             c == '.' || c.isJsSpace() -> i + 1
+
             else -> return i
         }
     }
@@ -170,7 +178,7 @@ fun buildPrompt(input: PromptInput): String {
     constraints += constraintLines(input.softConstraints, SOFT, listOf(SOFT, SOFT_LONG))
 
     if (constraints.isEmpty()) {
-        return "请将以下${src}文本翻译为${tgt}，直接输出翻译结果，不要进行任何解释。\n\n$text"
+        return "请将以下${src}文本翻译为$tgt，直接输出翻译结果，不要进行任何解释。\n\n$text"
     }
 
     val genre = input.genre?.jsTrim()?.takeIf { it.isNotEmpty() } ?: "文本"
@@ -179,7 +187,7 @@ fun buildPrompt(input: PromptInput): String {
     } else {
         "只输出译文，不要有任何额外说明。"
     }
-    return "请将以下${src}${genre}翻译成${tgt}，并且严格遵循所有约束要求。\n\n" +
+    return "请将以下${src}${genre}翻译成$tgt，并且严格遵循所有约束要求。\n\n" +
         "【源文】\n$text\n\n" +
         "【约束要求】\n${constraints.withIndex().joinToString("\n") { (i, c) -> "${i + 1}. $c" }}\n\n" +
         suffix

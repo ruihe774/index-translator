@@ -23,7 +23,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.TimeSource
 
-private fun repository(): Path? = listOf(".", "..", "../..").map(::Path).firstOrNull { Path(it, "models", "IndexTTS2.5-GGUF").exists() }
+private fun repository(): Path? = listOf(".", "..", "../..").map(::Path).firstOrNull {
+    Path(it, "models", "IndexTTS2.5-GGUF").exists()
+}
 
 class SpeechServiceTest {
     private fun withService(block: suspend CoroutineScope.(SpeechService, Config) -> Unit) {
@@ -38,8 +40,12 @@ class SpeechServiceTest {
         }
     }
 
-    private suspend fun speak(service: SpeechService, text: String, voice: String = "voice_01", lang: String = "en"): Pcm =
-        service.synthesize(SpeechRequest(text, lang, voice, 1.0)) {}
+    private suspend fun speak(
+        service: SpeechService,
+        text: String,
+        voice: String = "voice_01",
+        lang: String = "en",
+    ): Pcm = service.synthesize(SpeechRequest(text, lang, voice, 1.0)) {}
 
     @Test
     fun synthesizes_wav_in_the_voice_of_an_installed_recording() = withService { service, _ ->
@@ -92,7 +98,10 @@ class SpeechServiceTest {
         try {
             val seen = mutableListOf<TranscribeProgress>()
             val done = service.transcribe(TranscribeRequest(file, SeparateMode.Off)) { synchronizedAdd(seen, it) }
-            assertTrue(seen.first() is TranscribeProgress.Stage && (seen.first() as TranscribeProgress.Stage).stage == TranscriptionStage.Transcribing)
+            assertTrue(
+                seen.first() is TranscribeProgress.Stage &&
+                    (seen.first() as TranscribeProgress.Stage).stage == TranscriptionStage.Transcribing,
+            )
             val segments = seen.filterIsInstance<TranscribeProgress.Found>().map { it.segment }
             assertTrue(segments.isNotEmpty(), "no segments")
             assertTrue("hello" in segments.joinToString(" ") { it.text }.lowercase())
@@ -101,7 +110,13 @@ class SpeechServiceTest {
             assertEquals(false, done.truncated)
             assertEquals(false, done.separated)
             assertTrue(done.trimmed)
-            assertEquals(recording.size.let { readWavInfo(recording).frames.toDouble() / first.sampleRate }, done.duration, 1e-6)
+            assertEquals(
+                recording.size.let {
+                    readWavInfo(recording).frames.toDouble() / first.sampleRate
+                },
+                done.duration,
+                1e-6,
+            )
             val closed = AnonymousFile.create(ByteArray(10))
             closed.close()
             assertFailsWith<SpeechException> { service.transcribe(TranscribeRequest(closed, SeparateMode.Off)) {} }

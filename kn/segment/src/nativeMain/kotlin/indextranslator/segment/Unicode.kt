@@ -33,18 +33,25 @@ internal class CodePointSet(spec: String) {
 internal object Unicode {
     /** \p{M} */
     val mark by lazy { CodePointSet(MARK_RANGES) }
+
     /** \p{P} */
     val punctuation by lazy { CodePointSet(PUNCTUATION_RANGES) }
+
     /** \p{Cc}, \p{Cf}, \p{Co}, \p{Cn} and \p{Cs}: every \p{C} */
     val other by lazy { CodePointSet(OTHER_RANGES) }
+
     /** \p{White_Space} */
     val whiteSpace by lazy { CodePointSet(WHITE_SPACE_RANGES) }
+
     /** What JavaScript's `\s` (and `trim`) takes for white space. */
     val space by lazy { CodePointSet(JS_SPACE_RANGES) }
+
     /** \p{Script=Latin} */
     val latin by lazy { CodePointSet(LATIN_RANGES) }
+
     /** \p{N} */
     val number by lazy { CodePointSet(NUMBER_RANGES) }
+
     /** \p{L} */
     val letter by lazy { CodePointSet(LETTER_RANGES) }
 }
@@ -110,7 +117,8 @@ internal object Nfkc {
 
     private val decompositions: Map<Int, IntArray> by lazy {
         DECOMPOSITIONS.split(';').filter(String::isNotEmpty).associate { entry ->
-            entry.substringBefore(':').toInt(16) to entry.substringAfter(':').split(' ').map { it.toInt(16) }.toIntArray()
+            entry.substringBefore(':').toInt(16) to
+                entry.substringAfter(':').split(' ').map { it.toInt(16) }.toIntArray()
         }
     }
 
@@ -118,7 +126,11 @@ internal object Nfkc {
     private val classes: Array<IntArray> by lazy {
         COMBINING_CLASSES.split(';').filter(String::isNotEmpty).map { entry ->
             val range = entry.substringBefore(':')
-            intArrayOf(range.substringBefore('-').toInt(16), range.substringAfter('-').toInt(16), entry.substringAfter(':').toInt())
+            intArrayOf(
+                range.substringBefore('-').toInt(16),
+                range.substringAfter('-').toInt(16),
+                entry.substringAfter(':').toInt(),
+            )
         }.toTypedArray()
     }
 
@@ -155,6 +167,7 @@ internal object Nfkc {
                 out += V_BASE + s % N_COUNT / T_COUNT
                 if (s % T_COUNT != 0) out += T_BASE + s % T_COUNT
             }
+
             else -> decompositions[cp]?.forEach(out::add) ?: out.add(cp)
         }
     }

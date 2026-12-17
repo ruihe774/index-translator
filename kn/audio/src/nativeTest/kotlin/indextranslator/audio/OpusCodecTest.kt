@@ -80,7 +80,12 @@ class OpusCodecTest {
 
     @Test
     fun recordings_are_told_apart_by_their_first_bytes() {
-        val ogg = OpusStream(tone(0.5, 24_000)).use { stream -> kotlinx.coroutines.runBlocking { stream.pages().toList() }.reduce { a, b -> a + b } }
+        val ogg = OpusStream(tone(0.5, 24_000)).use { stream ->
+            kotlinx.coroutines.runBlocking { stream.pages().toList() }.reduce { a, b ->
+                a +
+                    b
+            }
+        }
         val info = readRecordingInfo(ogg, OPUS_TYPE)
         assertEquals(WavInfo(48_000, 1, 24_000), info)
         assertEquals(24_000, readRecording(ogg).frames)

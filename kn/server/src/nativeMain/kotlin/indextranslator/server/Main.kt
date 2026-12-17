@@ -9,8 +9,8 @@ import indextranslator.server.translation.preflight
 import io.ktor.server.application.ApplicationStarted
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
-import kotlin.system.exitProcess
 import kotlinx.io.files.Path
+import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
     if ("--help" in args || "-h" in args) {
@@ -35,7 +35,10 @@ fun main(args: Array<String>) {
     val app = App(config)
     val server = embeddedServer(CIO, port = config.port, host = config.host) { indexTranslator(app) }
     server.monitor.subscribe(ApplicationStarted) {
-        log("server", "listening on http://${config.host}:${config.port}/api/v1 (default model ${config.defaultModel}, context ${config.ctxSize})")
+        log(
+            "server",
+            "listening on http://${config.host}:${config.port}/api/v1 (default model ${config.defaultModel}, context ${config.ctxSize})",
+        )
     }
     server.start(wait = true)
 }
@@ -44,4 +47,5 @@ fun main(args: Array<String>) {
  * The repository the default directories (`models/`, `voices/`) are in: the working directory, or its parent when the
  * server is started from kn/.
  */
-private fun repositoryRoot(): Path = listOf(Path("."), Path("..")).firstOrNull { Path(it, "models").exists() } ?: Path(".")
+private fun repositoryRoot(): Path =
+    listOf(Path("."), Path("..")).firstOrNull { Path(it, "models").exists() } ?: Path(".")

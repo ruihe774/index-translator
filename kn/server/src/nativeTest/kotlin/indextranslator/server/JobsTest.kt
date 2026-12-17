@@ -23,11 +23,6 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +37,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 private data class Frame(val id: Int, val event: String, val data: JsonObject) {
     val code: String? get() = data["code"]?.jsonPrimitive?.content
@@ -49,7 +49,10 @@ private data class Frame(val id: Int, val event: String, val data: JsonObject) {
 
 /** The frames of an event stream; comments (keepalives) are skipped. */
 private fun frames(text: String): List<Frame> = text.split("\n\n").filter { it.isNotBlank() }.mapNotNull { block ->
-    val fields = block.lines().filterNot { it.startsWith(":") }.associate { it.substringBefore(": ") to it.substringAfter(": ") }
+    val fields = block.lines().filterNot { it.startsWith(":") }.associate {
+        it.substringBefore(": ") to
+            it.substringAfter(": ")
+    }
     val id = fields["id"] ?: return@mapNotNull null
     Frame(id.toInt(), fields.getValue("event"), ApiJson.parseToJsonElement(fields.getValue("data")).jsonObject)
 }
@@ -106,7 +109,13 @@ class JobsTest {
         }
         val response = client.post("/start?resumable=true")
         val id = assertNotNull(response.headers["x-translation-id"])
-        assertEquals(listOf(1 to "delta", 2 to "delta", 3 to "done"), frames(response.bodyAsText()).map { it.id to it.event })
+        assertEquals(
+            listOf(1 to "delta", 2 to "delta", 3 to "done"),
+            frames(response.bodyAsText()).map {
+                it.id to
+                    it.event
+            },
+        )
 
         val afterTwo = client.get("/translations/$id/events") { header("Last-Event-ID", "2") }
         assertEquals(listOf(3), frames(afterTwo.bodyAsText()).map { it.id })
@@ -176,7 +185,12 @@ class JobsTest {
         assertEquals(HttpStatusCode.NoContent, client.delete("/translations/${id.await()}").status)
         gate.complete(Unit)
         assertEquals(listOf("done"), frames(body.await()).map { it.event })
-        assertEquals(listOf("done"), frames(client.get("/translations/${id.await()}/events").bodyAsText()).map { it.event })
+        assertEquals(
+            listOf("done"),
+            frames(client.get("/translations/${id.await()}/events").bodyAsText()).map {
+                it.event
+            },
+        )
     }
 
     @Test

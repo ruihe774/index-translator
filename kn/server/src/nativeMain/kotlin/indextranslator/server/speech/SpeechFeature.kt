@@ -20,6 +20,7 @@ import indextranslator.audio.MIN_SAMPLE_SECONDS
 import indextranslator.audio.MIN_SPEED
 import indextranslator.audio.OPUS_TYPE
 import indextranslator.audio.OpusStream
+import indextranslator.audio.Pcm
 import indextranslator.audio.SAMPLE_RATE
 import indextranslator.audio.SPEECH_LANGUAGES
 import indextranslator.audio.SpeechRequest
@@ -29,7 +30,6 @@ import indextranslator.audio.UnusableAudio
 import indextranslator.audio.WAV_TYPE
 import indextranslator.audio.acceptWeight
 import indextranslator.audio.opusSampleToWav
-import indextranslator.audio.Pcm
 import indextranslator.audio.writeWav
 import indextranslator.core.ApiException
 import indextranslator.core.Config
@@ -42,10 +42,10 @@ import indextranslator.core.present
 import indextranslator.core.requiredString
 import indextranslator.core.unavailable
 import indextranslator.core.withTicket
-import indextranslator.server.untilClientGone
 import indextranslator.server.mediaType
 import indextranslator.server.readBody
 import indextranslator.server.receiveJsonObject
+import indextranslator.server.untilClientGone
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
@@ -72,7 +72,10 @@ class SpeechFeature(private val config: Config, private val line: Line, scope: C
     /** Models of turned-on features that are missing (`index-tts-2.5`, `mel-band-roformer`). */
     fun missingModels(): List<String> = service.missingModels()
 
-    private fun unavailableError() = unavailable(ErrorCode.SpeechUnavailable, service.error ?: "reading aloud is not available")
+    private fun unavailableError() = unavailable(
+        ErrorCode.SpeechUnavailable,
+        service.error ?: "reading aloud is not available",
+    )
 
     /** `POST /speech`: one utterance as WAV, or as Ogg Opus when `Accept` names it. */
     suspend fun speak(call: ApplicationCall) {
@@ -104,11 +107,18 @@ class SpeechFeature(private val config: Config, private val line: Line, scope: C
         }
         val sent = body.present("speed")
         val speed = if (sent == null) 1.0 else (sent as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull
-        if (speed == null || speed !in MIN_SPEED..MAX_SPEED) throw invalid("speed must be a number from 0.5 to 2", "speed")
+        if (speed == null ||
+            speed !in MIN_SPEED..MAX_SPEED
+        ) {
+            throw invalid("speed must be a number from 0.5 to 2", "speed")
+        }
         if (service.state == FeatureStatus.Unavailable) throw unavailableError()
         val voices = service.voices()
         if (voices.isEmpty()) {
-            throw unavailable(ErrorCode.SpeechUnavailable, "no voices: upload a sample or put a WAV recording into ${config.voicesDir}")
+            throw unavailable(
+                ErrorCode.SpeechUnavailable,
+                "no voices: upload a sample or put a WAV recording into ${config.voicesDir}",
+            )
         }
         val voice = body.optionalString("voice", 128) ?: voices.first().id
         if (voices.none { it.id == voice }) throw invalid("unknown voice \"$voice\"; see GET /api/v1/voices", "voice")
@@ -165,9 +175,14 @@ class SpeechFeature(private val config: Config, private val line: Line, scope: C
     suspend fun addVoice(call: ApplicationCall) {
         if (service.state == FeatureStatus.Unavailable) throw unavailableError()
         val type = call.uploadType()
-        val body = call.readBody(MAX_SAMPLE_BYTES) { ApiException(413, ErrorCode.BodyTooLarge, "the sample is too large") }
+        val body = call.readBody(MAX_SAMPLE_BYTES) {
+            ApiException(413, ErrorCode.BodyTooLarge, "the sample is too large")
+        }
         if (body.isEmpty()) throw invalid("the body must be a WAV or Ogg Opus recording", "body")
-        val name = (call.request.queryParameters["name"] ?: "").replace(WHITESPACE, " ").trim().take(MAX_VOICE_NAME_CHARS)
+        val name = (call.request.queryParameters["name"] ?: "").replace(
+            WHITESPACE,
+            " ",
+        ).trim().take(MAX_VOICE_NAME_CHARS)
             .ifEmpty { "Uploaded voice" }
         val voice: Voice = try {
             // Kept and separated as WAV, whatever it was uploaded as.
@@ -192,7 +207,11 @@ class SpeechFeature(private val config: Config, private val line: Line, scope: C
 internal fun ApplicationCall.uploadType(): String {
     val type = mediaType()
     if (type !in UPLOAD_TYPES) {
-        throw ApiException(415, ErrorCode.UnsupportedMediaType, "request body must be ${UPLOAD_TYPES.joinToString(" or ")}")
+        throw ApiException(
+            415,
+            ErrorCode.UnsupportedMediaType,
+            "request body must be ${UPLOAD_TYPES.joinToString(" or ")}",
+        )
     }
     return type
 }

@@ -5,8 +5,10 @@
 
 package indextranslator.llama
 
+import cnames.structs.llama_batch_ext
+import cnames.structs.llama_context
+import cnames.structs.llama_model
 import indextranslator.llama.capi.LLAMA_CONTEXT_TYPE_MTP
-import indextranslator.llama.capi.llama_process_type.LLAMA_PROCESS_TYPE_DECODE
 import indextranslator.llama.capi.llama_batch_ext_add_token
 import indextranslator.llama.capi.llama_batch_ext_clear
 import indextranslator.llama.capi.llama_batch_ext_free
@@ -26,22 +28,20 @@ import indextranslator.llama.capi.llama_memory_seq_rm
 import indextranslator.llama.capi.llama_model_n_embd_out
 import indextranslator.llama.capi.llama_model_n_layer_nextn
 import indextranslator.llama.capi.llama_process
+import indextranslator.llama.capi.llama_process_type.LLAMA_PROCESS_TYPE_DECODE
 import indextranslator.llama.capi.llama_sampler
 import indextranslator.llama.capi.llama_sampler_free
 import indextranslator.llama.capi.llama_sampler_init_greedy
 import indextranslator.llama.capi.llama_sampler_sample
 import indextranslator.llama.capi.llama_set_embeddings_nextn
-import cnames.structs.llama_batch_ext
-import cnames.structs.llama_context
-import cnames.structs.llama_model
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.FloatVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.cValue
+import kotlinx.cinterop.cValuesOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.copy
-import kotlinx.cinterop.cValuesOf
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.plus
 import platform.posix.memcpy
@@ -59,7 +59,13 @@ internal class MtpDrafter private constructor(
     private val maxDraft: Int,
 ) : AutoCloseable {
     /** The target's hidden state for the last token it has evaluated, which goes with the next token. */
-    private val pending: CPointer<FloatVar> = nativeHeap.allocArray<FloatVar>(nEmbd).also { memset(it, 0, nEmbd.toULong() * 4u) }
+    private val pending: CPointer<FloatVar> = nativeHeap.allocArray<FloatVar>(nEmbd).also {
+        memset(
+            it,
+            0,
+            nEmbd.toULong() * 4u,
+        )
+    }
 
     /** The target's hidden states for the tokens of the last verification. */
     private val rows: CPointer<FloatVar> = nativeHeap.allocArray<FloatVar>((maxDraft + 1) * nEmbd)
@@ -210,7 +216,11 @@ internal class MtpDrafter private constructor(
             try {
                 batch = llama_batch_ext_init(draft)
                 greedy = llama_sampler_init_greedy()
-                if (batch == null || greedy == null) throw EngineException("could not create the MTP layer's batch or sampler")
+                if (batch == null ||
+                    greedy == null
+                ) {
+                    throw EngineException("could not create the MTP layer's batch or sampler")
+                }
                 // The target's state for every token of a batch, the MTP layer's only for the ones with logits
                 llama_set_embeddings_nextn(target, true, false)
                 llama_set_embeddings_nextn(draft, true, true)

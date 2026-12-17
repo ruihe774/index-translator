@@ -153,53 +153,59 @@ private class Handles(
  * Loads the model and creates its session for `task` (`tts`, `sep`, ...) in `mode` (`offline` or `streaming`), with
  * `sessionOptions` (audiocpp_cli's `--session-option`).
  */
-private fun open(options: ModelOptions, task: String, mode: String, sessionOptions: Map<String, String>): Handles = memScoped {
-    val out = alloc<CPointerVar<audiocpp_registry>>()
-    check(audiocpp_registry_create(null, out.ptr), "audiocpp_registry_create")
-    val registry = out.value ?: throw AudioCppException("audiocpp_registry_create returned no registry")
-    // Each handle is freed only once it exists, newest first. audiocpp.h keeps parents alive internally, so the order
-    // is a courtesy, and freeing NULL would be a no-op anyway.
-    var model: CPointer<audiocpp_model>? = null
-    var session: CPointer<audiocpp_session>? = null
-    try {
-        val config = alloc<audiocpp_model_config>()
-        config.family_hint = options.family.cName.cstr.ptr
-        config.config_id = null
-        config.weight_id = null
-        config.model_spec_override = null
-        val modelOut = alloc<CPointerVar<audiocpp_model>>()
-        check(
-            audiocpp_model_load(registry, options.modelPath, config.ptr, null, modelOut.ptr),
-            "audiocpp_model_load",
-        )
-        model = modelOut.value ?: throw AudioCppException("audiocpp_model_load returned no model")
-
-        val backend = alloc<audiocpp_backend_config>()
-        backend.backend = options.backend.cName.cstr.ptr
-        backend.device = 0
-        backend.threads = options.threads
-        // audio.cpp copies the options into the session, so they are freed right after.
-        val sessionConfig = audiocpp_options_create() ?: throw AudioCppException("audiocpp_options_create failed")
-        val sessionOut = alloc<CPointerVar<audiocpp_session>>()
+private fun open(options: ModelOptions, task: String, mode: String, sessionOptions: Map<String, String>): Handles =
+    memScoped {
+        val out = alloc<CPointerVar<audiocpp_registry>>()
+        check(audiocpp_registry_create(null, out.ptr), "audiocpp_registry_create")
+        val registry = out.value ?: throw AudioCppException("audiocpp_registry_create returned no registry")
+        // Each handle is freed only once it exists, newest first. audiocpp.h keeps parents alive internally, so the order
+        // is a courtesy, and freeing NULL would be a no-op anyway.
+        var model: CPointer<audiocpp_model>? = null
+        var session: CPointer<audiocpp_session>? = null
         try {
-            for ((key, value) in sessionOptions) check(audiocpp_options_set(sessionConfig, key, value), "audiocpp_options_set")
+            val config = alloc<audiocpp_model_config>()
+            config.family_hint = options.family.cName.cstr.ptr
+            config.config_id = null
+            config.weight_id = null
+            config.model_spec_override = null
+            val modelOut = alloc<CPointerVar<audiocpp_model>>()
             check(
-                audiocpp_session_create(model, task, mode, backend.ptr, sessionConfig, sessionOut.ptr),
-                "audiocpp_session_create",
+                audiocpp_model_load(registry, options.modelPath, config.ptr, null, modelOut.ptr),
+                "audiocpp_model_load",
             )
-        } finally {
-            audiocpp_options_free(sessionConfig)
+            model = modelOut.value ?: throw AudioCppException("audiocpp_model_load returned no model")
+
+            val backend = alloc<audiocpp_backend_config>()
+            backend.backend = options.backend.cName.cstr.ptr
+            backend.device = 0
+            backend.threads = options.threads
+            // audio.cpp copies the options into the session, so they are freed right after.
+            val sessionConfig = audiocpp_options_create() ?: throw AudioCppException("audiocpp_options_create failed")
+            val sessionOut = alloc<CPointerVar<audiocpp_session>>()
+            try {
+                for ((key, value) in sessionOptions) {
+                    check(
+                        audiocpp_options_set(sessionConfig, key, value),
+                        "audiocpp_options_set",
+                    )
+                }
+                check(
+                    audiocpp_session_create(model, task, mode, backend.ptr, sessionConfig, sessionOut.ptr),
+                    "audiocpp_session_create",
+                )
+            } finally {
+                audiocpp_options_free(sessionConfig)
+            }
+            session = sessionOut.value ?: throw AudioCppException("audiocpp_session_create returned no session")
+            Handles(registry, model, session)
+        } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+            // Frees what was created, then rethrows
+            session?.let { audiocpp_session_free(it) }
+            model?.let { audiocpp_model_free(it) }
+            audiocpp_registry_free(registry)
+            throw e
         }
-        session = sessionOut.value ?: throw AudioCppException("audiocpp_session_create returned no session")
-        Handles(registry, model, session)
-    } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
-        // Frees what was created, then rethrows
-        session?.let { audiocpp_session_free(it) }
-        model?.let { audiocpp_model_free(it) }
-        audiocpp_registry_free(registry)
-        throw e
     }
-}
 
 /** A loaded model with a session for one task; [close] releases the handles. */
 internal abstract class Loaded(
@@ -214,7 +220,9 @@ internal abstract class Loaded(
 
     /** Runs `block` with a new request, which is freed afterwards. */
     protected fun <T> withRequest(block: (CPointer<cnames.structs.audiocpp_request>) -> T): T {
-        val request = audiocpp_request_create() ?: throw AudioCppException("audio.cpp could not create a request (out of memory?)")
+        val request =
+            audiocpp_request_create()
+                ?: throw AudioCppException("audio.cpp could not create a request (out of memory?)")
         try {
             return block(request)
         } finally {
@@ -234,21 +242,33 @@ internal abstract class Loaded(
     protected fun setAudio(request: CPointer<cnames.structs.audiocpp_request>, pcm: Pcm) {
         pcm.samples.usePinned {
             check(
-                audiocpp_request_set_audio(request, it.addressOf(0), (pcm.samples.size / pcm.channels).convert(), pcm.sampleRate, pcm.channels),
+                audiocpp_request_set_audio(
+                    request,
+                    it.addressOf(0),
+                    (pcm.samples.size / pcm.channels).convert(),
+                    pcm.sampleRate,
+                    pcm.channels,
+                ),
                 "audiocpp_request_set_audio",
             )
         }
     }
 
     protected fun setOptions(request: CPointer<cnames.structs.audiocpp_request>, options: Map<String, String>) {
-        for ((key, value) in options) check(audiocpp_request_set_option(request, key, value), "audiocpp_request_set_option")
+        for ((key, value) in options) {
+            check(
+                audiocpp_request_set_option(request, key, value),
+                "audiocpp_request_set_option",
+            )
+        }
     }
 
-    protected fun run(request: CPointer<cnames.structs.audiocpp_request>): CPointer<cnames.structs.audiocpp_result> = memScoped {
-        val out = alloc<CPointerVar<cnames.structs.audiocpp_result>>()
-        check(audiocpp_session_run(session, request, out.ptr), "audiocpp_session_run")
-        out.value ?: throw AudioCppException("audiocpp_session_run returned no result")
-    }
+    protected fun run(request: CPointer<cnames.structs.audiocpp_request>): CPointer<cnames.structs.audiocpp_result> =
+        memScoped {
+            val out = alloc<CPointerVar<cnames.structs.audiocpp_result>>()
+            check(audiocpp_session_run(session, request, out.ptr), "audiocpp_session_run")
+            out.value ?: throw AudioCppException("audiocpp_session_run returned no result")
+        }
 
     override fun close() {
         if (freed) return
@@ -290,7 +310,13 @@ internal class SpeechModel(options: ModelOptions) : Loaded(options, "tts") {
             check(audiocpp_request_set_text(request, text, lang), "audiocpp_request_set_text")
             voice.samples.usePinned {
                 check(
-                    audiocpp_request_set_voice_audio(request, it.addressOf(0), voice.frames.convert(), voice.sampleRate, voice.channels),
+                    audiocpp_request_set_voice_audio(
+                        request,
+                        it.addressOf(0),
+                        voice.frames.convert(),
+                        voice.sampleRate,
+                        voice.channels,
+                    ),
                     "audiocpp_request_set_voice_audio",
                 )
             }
@@ -315,7 +341,13 @@ internal class SpeechModel(options: ModelOptions) : Loaded(options, "tts") {
             memScoped {
                 val audio = AudioSlots(this)
                 check(
-                    audiocpp_result_audio(result, audio.samples.ptr, audio.frames.ptr, audio.sampleRate.ptr, audio.channels.ptr),
+                    audiocpp_result_audio(
+                        result,
+                        audio.samples.ptr,
+                        audio.frames.ptr,
+                        audio.sampleRate.ptr,
+                        audio.channels.ptr,
+                    ),
                     "audiocpp_result_audio",
                 )
                 audio.read("audio.cpp returned no audio")
@@ -326,7 +358,17 @@ internal class SpeechModel(options: ModelOptions) : Loaded(options, "tts") {
 
 /** A source separation model (Mel-Band RoFormer) with one session. */
 internal class VoiceSeparator(options: ModelOptions, overlap: Int? = null) :
-    Loaded(options, "sep", sessionOptions = if (overlap == null) emptyMap() else mapOf("${options.family.cName}.num_overlap" to overlap.toString())) {
+    Loaded(
+        options,
+        "sep",
+        sessionOptions = if (overlap ==
+            null
+        ) {
+            emptyMap()
+        } else {
+            mapOf("${options.family.cName}.num_overlap" to overlap.toString())
+        },
+    ) {
     /**
      * The vocals of `mixture`, which must have the model's sample rate (44.1 kHz) and one or two channels, with the
      * model's channel count. Blocks until the whole recording is done.
@@ -345,7 +387,13 @@ internal class VoiceSeparator(options: ModelOptions, overlap: Int? = null) :
                     val audio = AudioSlots(this)
                     check(
                         audiocpp_result_named_audio(
-                            result, i.convert(), id.ptr, audio.samples.ptr, audio.frames.ptr, audio.sampleRate.ptr, audio.channels.ptr,
+                            result,
+                            i.convert(),
+                            id.ptr,
+                            audio.samples.ptr,
+                            audio.frames.ptr,
+                            audio.sampleRate.ptr,
+                            audio.channels.ptr,
                         ),
                         "audiocpp_result_named_audio",
                     )
@@ -372,7 +420,10 @@ internal class VoiceActivity(options: ModelOptions) : Loaded(options, "vad") {
                 val start = alloc<LongVar>()
                 val end = alloc<LongVar>()
                 (0 until count).map { i ->
-                    check(audiocpp_result_segment(result, i.convert(), start.ptr, end.ptr, null, null), "audiocpp_result_segment")
+                    check(
+                        audiocpp_result_segment(result, i.convert(), start.ptr, end.ptr, null, null),
+                        "audiocpp_result_segment",
+                    )
                     start.value until end.value
                 }
             }
@@ -418,7 +469,12 @@ internal class Transcriber(options: ModelOptions) : Loaded(options, "asr", "stre
      * the text handed over so far stands). Raising `abort` stops it between two pieces with [AbortedException]; the long
      * prefill of the audio is not stopped.
      */
-    fun transcribe(pcm: Pcm, options: Map<String, String>, abort: AbortFlag, onText: (String) -> Boolean): TranscriptEnd {
+    fun transcribe(
+        pcm: Pcm,
+        options: Map<String, String>,
+        abort: AbortFlag,
+        onText: (String) -> Boolean,
+    ): TranscriptEnd {
         withRequest { request ->
             setAudio(request, pcm)
             setOptions(request, options)

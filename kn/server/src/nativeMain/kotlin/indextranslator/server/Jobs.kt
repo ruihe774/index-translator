@@ -16,43 +16,43 @@ import indextranslator.core.unavailable
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.response.respond
 import io.ktor.http.withCharset
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.http.HttpRequestCloseHandlerKey
 import io.ktor.server.request.path
 import io.ktor.server.response.header
+import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.put
 import io.ktor.utils.io.InternalAPI
+import io.ktor.utils.io.charsets.Charsets
 import io.ktor.utils.io.writeStringUtf8
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
-import kotlin.uuid.Uuid
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.IOException
-import io.ktor.utils.io.charsets.Charsets
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.uuid.Uuid
 
 private val KEEPALIVE = 15.seconds
 private val ID_SHAPE = Regex("^[0-9a-f-]{36}$")
@@ -92,6 +92,7 @@ private class Read(val frames: List<String>, val finished: Boolean, val replaced
 
 class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
     private val lock = SynchronizedObject()
+
     /** In insertion order, so the oldest finished jobs are dropped first. */
     private val jobs = LinkedHashMap<String, Entry>()
 
@@ -99,11 +100,14 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
         val frames = mutableListOf<String>()
         var finished = false
         lateinit var work: Job
+
         /** Bumped on every frame, on the end and when a reader is replaced, so readers wake up. */
         val changes = MutableStateFlow(0L)
+
         /** The reader now attached; a newer one replaces it (the old connection is a dead socket not noticed yet). */
         var reader: Reader? = null
         var timer: Job? = null
+
         /** `DELETE` asked to forget it once it has ended. */
         var forget = false
 
@@ -146,7 +150,10 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
                 // Cancelled meanwhile: the failure is the work being stopped (an engine told to abort), not an error
                 ensureActive()
                 val error = e.toApiError()
-                job.emit("error", ApiJson.encodeToJsonElement(ErrorEvent(error.code, error.message ?: "", error.details)))
+                job.emit(
+                    "error",
+                    ApiJson.encodeToJsonElement(ErrorEvent(error.code, error.message ?: "", error.details)),
+                )
             }
         }
         // Here rather than in the body's `finally`: a coroutine cancelled before its first dispatch never runs its body.
@@ -155,7 +162,10 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
             onEnd()
             // A reader of a resumable job (now or later) learns why the stream stops; for any other nobody is left.
             if (cause is CancellationException && resumable && !ran.value) {
-                job.emit("error", ApiJson.encodeToJsonElement(ErrorEvent(ErrorCode.Cancelled, "the ${kind.noun} was cancelled")))
+                job.emit(
+                    "error",
+                    ApiJson.encodeToJsonElement(ErrorEvent(ErrorCode.Cancelled, "the ${kind.noun} was cancelled")),
+                )
             }
             finish(job)
         }

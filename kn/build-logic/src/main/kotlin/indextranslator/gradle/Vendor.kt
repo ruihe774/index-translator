@@ -1,11 +1,11 @@
 package indextranslator.gradle
 
-import java.io.File
-import javax.inject.Inject
 import org.gradle.api.Project
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.konan.target.KonanTarget
+import java.io.File
+import javax.inject.Inject
 
 /**
  * The native libraries of the repository's vendor directory, as scripts/zigbuild_*.ts leave them: the build for this
@@ -13,7 +13,9 @@ import org.jetbrains.kotlin.konan.target.KonanTarget
  * Headers sit in `<dir>/include`, the same for every target, so cinterop takes this machine's when a target has none.
  */
 abstract class Vendor @Inject constructor(private val project: Project) {
-    private val root: File = project.rootProject.file(project.providers.gradleProperty("vendorDir").getOrElse("../vendor"))
+    private val root: File = project.rootProject.file(
+        project.providers.gradleProperty("vendorDir").getOrElse("../vendor"),
+    )
 
     private val kotlin get() = project.extensions.getByType(KotlinMultiplatformExtension::class.java)
 

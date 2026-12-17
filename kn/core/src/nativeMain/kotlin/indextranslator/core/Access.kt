@@ -43,10 +43,12 @@ private fun splitHostPort(value: String): Pair<String, Int?>? {
 private fun nameMatches(name: String, wildcard: Boolean, host: String) =
     if (wildcard) host.length > name.length + 1 && host.endsWith(".$name") else host == name
 
-private fun fail(setting: String, entry: String, why: String): Nothing = throw ConfigException("$setting: \"$entry\" $why")
+private fun fail(setting: String, entry: String, why: String): Nothing =
+    throw ConfigException("$setting: \"$entry\" $why")
 
 data class HostRule(val name: String, val wildcard: Boolean, val port: Int?) {
-    fun matches(host: String, port: Int?) = nameMatches(name, wildcard, host) && (this.port == null || this.port == port)
+    fun matches(host: String, port: Int?) =
+        nameMatches(name, wildcard, host) && (this.port == null || this.port == port)
 
     companion object {
         fun exact(name: String) = HostRule(name.lowercase().removeSurrounding("[", "]"), wildcard = false, port = null)
@@ -56,14 +58,22 @@ data class HostRule(val name: String, val wildcard: Boolean, val port: Int?) {
             val value = entry.trim().lowercase()
             if (value == "*") fail(setting, entry, "would allow every host name; list names, or `*.example.com`")
             if ("/" in value) {
-                fail(setting, entry, "must be a host name (`app.example.com`); origins with a scheme go to ALLOWED_ORIGINS")
+                fail(
+                    setting,
+                    entry,
+                    "must be a host name (`app.example.com`); origins with a scheme go to ALLOWED_ORIGINS",
+                )
             }
             val wildcard = value.startsWith("*.")
             val (rawName, port) = splitHostPort(if (wildcard) value.drop(2) else value)
                 ?.takeIf { (n, _) -> n.isNotEmpty() && NAME_CHARS.matches(n) }
                 ?: fail(setting, entry, "is not a host name; use `name`, `name:port` or `*.name`")
             val name = canonicalName(rawName) ?: fail(setting, entry, "is not a valid host name")
-            if (wildcard && isIpName(name)) fail(setting, entry, "puts a wildcard on an IP address, which has no subdomains")
+            if (wildcard &&
+                isIpName(name)
+            ) {
+                fail(setting, entry, "puts a wildcard on an IP address, which has no subdomains")
+            }
             if (port != null && port > 65_535) fail(setting, entry, "has a port above 65535")
             return HostRule(name, wildcard, port)
         }
@@ -75,15 +85,32 @@ data class OriginRule(val protocol: String, val name: String, val wildcard: Bool
         fun parse(entry: String): OriginRule {
             val setting = "ALLOWED_ORIGINS"
             val value = entry.trim()
-            if (value == "*") fail(setting, entry, "would let every web page call the API; list origins, or `https://*.example.com`")
+            if (value ==
+                "*"
+            ) {
+                fail(
+                    setting,
+                    entry,
+                    "would let every web page call the API; list origins, or `https://*.example.com`",
+                )
+            }
             val m = ORIGIN.matchEntire(value)
-                ?: fail(setting, entry, "must be an origin such as `https://app.example.com` or `https://*.example.com`")
+                ?: fail(
+                    setting,
+                    entry,
+                    "must be an origin such as `https://app.example.com` or `https://*.example.com`",
+                )
             val rest = m.groupValues[3]
             if (!NAME_CHARS.matches(rest)) fail(setting, entry, "must be scheme, host and port only, without a path")
-            val url = parseUrl("${m.groupValues[1].lowercase()}://$rest") ?: fail(setting, entry, "is not a valid origin")
+            val url =
+                parseUrl("${m.groupValues[1].lowercase()}://$rest") ?: fail(setting, entry, "is not a valid origin")
             val name = url.host.lowercase().removeSurrounding("[", "]")
             val wildcard = m.groups[2] != null
-            if (wildcard && isIpName(name)) fail(setting, entry, "puts a wildcard on an IP address, which has no subdomains")
+            if (wildcard &&
+                isIpName(name)
+            ) {
+                fail(setting, entry, "puts a wildcard on an IP address, which has no subdomains")
+            }
             return OriginRule(url.protocol.name, name, wildcard, url.port)
         }
     }
@@ -112,7 +139,10 @@ fun hostAllowed(rules: List<HostRule>, header: String): Boolean {
 fun originAllowed(rules: List<OriginRule>, origin: String): Boolean {
     val url = parseUrl(origin) ?: return false
     val host = url.host.lowercase().removeSurrounding("[", "]")
-    return rules.any { it.protocol == url.protocol.name && it.port == url.port && nameMatches(it.name, it.wildcard, host) }
+    return rules.any {
+        it.protocol == url.protocol.name && it.port == url.port &&
+            nameMatches(it.name, it.wildcard, host)
+    }
 }
 
 /** Whether `origin` is the page's own: the same host (and port) as the `Host` header. */

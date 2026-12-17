@@ -4,13 +4,13 @@
 
 package indextranslator.audio
 
-import kotlin.random.Random
 import kotlinx.io.Buffer
 import kotlinx.io.readByteArray
 import kotlinx.io.writeIntLe
 import kotlinx.io.writeLongLe
 import kotlinx.io.writeShortLe
 import kotlinx.io.writeString
+import kotlin.random.Random
 
 /** Where a page's checksum is. */
 private const val CRC_AT = 22
@@ -53,6 +53,7 @@ class OggOpusMuxer(
     private val maxPageDuration: Int = 48_000,
 ) {
     private var sequence = 0
+
     /** 48 kHz samples, pre-skip included, through the last packet queued. */
     private var granule = 0L
     private var pending = ArrayList<OpusPacket>()
@@ -249,8 +250,16 @@ fun demuxOggOpus(bytes: ByteArray): OggOpus {
         var crc = oggCrc(bytes, at, at + CRC_AT)
         crc = oggCrc(ByteArray(4), crc = crc)
         crc = oggCrc(bytes, at + 26, end, crc)
-        if (crc != bytes.i32le(at + CRC_AT)) throw UnusableAudio("the Ogg file is damaged (a page's checksum does not match)")
-        if ((flags and 0x01 != 0) != partial.isNotEmpty()) throw UnusableAudio("the Ogg file is damaged (a packet is cut off)")
+        if (crc !=
+            bytes.i32le(at + CRC_AT)
+        ) {
+            throw UnusableAudio("the Ogg file is damaged (a page's checksum does not match)")
+        }
+        if ((flags and 0x01 != 0) !=
+            partial.isNotEmpty()
+        ) {
+            throw UnusableAudio("the Ogg file is damaged (a packet is cut off)")
+        }
         var from = body
         var size = 0
         var ended = false

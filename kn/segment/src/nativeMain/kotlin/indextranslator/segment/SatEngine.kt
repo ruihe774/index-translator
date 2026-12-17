@@ -8,13 +8,13 @@
 
 package indextranslator.segment
 
+import cnames.structs.sat_engine
 import indextranslator.segment.sat.sat_config
 import indextranslator.segment.sat.sat_create
 import indextranslator.segment.sat.sat_destroy
 import indextranslator.segment.sat.sat_prepare
 import indextranslator.segment.sat.sat_run
 import indextranslator.segment.sat.sat_slot
-import cnames.structs.sat_engine
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.addressOf
@@ -47,7 +47,9 @@ private fun fnv1a(bytes: ByteArray): Long {
     return hash
 }
 
-internal class SatEngine private constructor(private var handle: CPointer<sat_engine>?) : RunModel, AutoCloseable {
+internal class SatEngine private constructor(private var handle: CPointer<sat_engine>?) :
+    RunModel,
+    AutoCloseable {
     override fun run(ids: LongArray, mask: FloatArray, rows: Int, width: Int): FloatArray {
         val engine = checkNotNull(handle) { "the segmentation engine is closed" }
         require(width <= SAT_MAX_SEQUENCE) { "sequences are at most $SAT_MAX_SEQUENCE tokens, got $width" }
@@ -92,7 +94,9 @@ internal class SatEngine private constructor(private var handle: CPointer<sat_en
                 }
                 val header = ByteArray(SAT_HEADER_BYTES)
                 header.usePinned { readFully(fd, it.addressOf(0), SAT_HEADER_BYTES.toLong(), 0) }
-                check(fnv1a(header) == SAT_HEADER_HASH) { "$modelPath: not the pinned sat-3l-sm export (its graph differs)" }
+                check(fnv1a(header) == SAT_HEADER_HASH) {
+                    "$modelPath: not the pinned sat-3l-sm export (its graph differs)"
+                }
                 SAT_TENSORS.forEachIndexed { i, tensor ->
                     val at = sat_slot(engine, i.convert(), tensor.bytes.convert()) ?: error("libsat: out of memory")
                     readFully(fd, at.reinterpret(), tensor.bytes, tensor.offset)

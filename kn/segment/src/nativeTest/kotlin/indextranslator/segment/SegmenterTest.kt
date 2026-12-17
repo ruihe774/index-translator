@@ -5,11 +5,6 @@ package indextranslator.segment
 
 import indextranslator.api.AlignUnit
 import indextranslator.api.FeatureStatus
-import kotlin.math.abs
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,9 +14,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.io.files.Path
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class SegmenterTest {
-    private val installed = listOf("sat-3l-sm" to "model.onnx", "labse" to "model.gguf").all { (dir, file) -> modelFile(dir, file) != null }
+    private val installed = listOf("sat-3l-sm" to "model.onnx", "labse" to "model.gguf").all { (dir, file) ->
+        modelFile(dir, file) !=
+            null
+    }
 
     private fun withSegmenter(idleUnload: Int = 0, block: suspend (Segmenter) -> Unit) {
         if (!installed) return
@@ -51,7 +54,10 @@ class SegmenterTest {
             assertEquals(case.offsets, got.offsets, "offsets of ${case.text.take(40)}")
             // Three significant digits of a probability the engines computed alike up to rounding noise
             case.probabilities.zip(got.probabilities).forEach { (expected, actual) ->
-                assertTrue(abs(expected - actual) <= expected * 0.0021 + 1e-9, "${case.text.take(40)}: $expected, got $actual")
+                assertTrue(
+                    abs(expected - actual) <= expected * 0.0021 + 1e-9,
+                    "${case.text.take(40)}: $expected, got $actual",
+                )
             }
         }
     }
@@ -61,9 +67,18 @@ class SegmenterTest {
         for (case in ENGINE_ALIGN_CASES) {
             val unit = if (case.paragraphs) AlignUnit.Paragraphs else AlignUnit.Sentences
             val pairs = segmenter.align(unit, case.source, case.target)
-            assertEquals(case.pairs.map { it.first to it.second }, pairs.map { it.source to it.target }, case.source.first())
+            assertEquals(
+                case.pairs.map {
+                    it.first to it.second
+                },
+                pairs.map { it.source to it.target },
+                case.source.first(),
+            )
             case.pairs.zip(pairs).forEach { (expected, got) ->
-                assertTrue(abs(expected.third - got.similarity) <= 0.0011, "similarity $expected, got ${got.similarity}")
+                assertTrue(
+                    abs(expected.third - got.similarity) <= 0.0011,
+                    "similarity $expected, got ${got.similarity}",
+                )
             }
         }
     }

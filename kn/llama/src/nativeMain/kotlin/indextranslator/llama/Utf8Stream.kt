@@ -21,7 +21,9 @@ class Utf8Stream {
         for (back in 1..minOf(3, bytes.size)) {
             val b = bytes[bytes.size - back].toInt() and 0xFF
             when {
-                b and 0xC0 == 0x80 -> continue // a continuation byte: the lead is further back
+                b and 0xC0 == 0x80 -> continue
+
+                // a continuation byte: the lead is further back
                 else -> {
                     val needed = when {
                         b and 0xE0 == 0xC0 -> 2

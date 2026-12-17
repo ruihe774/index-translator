@@ -12,10 +12,10 @@ import indextranslator.core.Config
 import indextranslator.core.LazyModel
 import indextranslator.core.exists
 import indextranslator.core.inferenceThreads
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.io.files.Path
+import kotlin.time.Duration.Companion.seconds
 
 /** Most UTF-16 code units one request may hold in all its texts: about a second of work on a few cores. */
 const val MAX_SEGMENT_CHARS = 20_000
@@ -52,19 +52,30 @@ enum class SegmentModel(
     internal val dir: (Config) -> Path,
 ) {
     Sat(
-        "segmentation", "sentence segmentation is turned off (SEGMENT=0)", listOf("model.onnx", "tokenizer.json"), "sat-3l-sm",
-        Config::segment, Config::segmentModelDir,
+        "segmentation",
+        "sentence segmentation is turned off (SEGMENT=0)",
+        listOf("model.onnx", "tokenizer.json"),
+        "sat-3l-sm",
+        Config::segment,
+        Config::segmentModelDir,
     ),
     Labse(
-        "alignment", "sentence alignment is turned off (ALIGN=0)", listOf("model.gguf", "vocab.txt", "dense.safetensors"), "labse",
-        Config::align, Config::alignModelDir,
-    );
+        "alignment",
+        "sentence alignment is turned off (ALIGN=0)",
+        listOf("model.gguf", "vocab.txt", "dense.safetensors"),
+        "labse",
+        Config::align,
+        Config::alignModelDir,
+    ),
+    ;
 
     /** Why the model cannot run at all, checked each time so an install does not need a restart. */
     internal fun missing(config: Config): String? = when {
         !enabled(config) -> disabledMessage
+
         files.any { !Path(dir(config), it).exists() } ->
             "the $label model is not installed; run bun scripts/fetch_models.ts --model $fetchId"
+
         else -> null
     }
 }

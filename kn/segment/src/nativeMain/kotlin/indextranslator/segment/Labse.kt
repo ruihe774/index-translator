@@ -11,9 +11,6 @@
 
 package indextranslator.segment
 
-import kotlin.math.min
-import kotlin.math.sqrt
-import kotlin.math.tanh
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -22,6 +19,9 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.math.min
+import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /** The encoder's [CLS] state (its first token's last hidden state) for each token id sequence: [DIMENSIONS] floats a row. */
 internal fun interface Encoder {

@@ -8,15 +8,15 @@ import indextranslator.core.exists
 import indextranslator.core.inferenceThreads
 import indextranslator.core.log
 import indextranslator.llama.EngineException
-import indextranslator.llama.TextEngine
 import indextranslator.llama.ModelOptions
-import kotlin.concurrent.Volatile
+import indextranslator.llama.TextEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.io.files.Path
+import kotlin.concurrent.Volatile
 
 /** How to download a model; the repository's script does it, and it is what the Bun server tells its user. */
 internal const val FETCH_ADVICE = "run bun scripts/fetch_models.ts"

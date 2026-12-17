@@ -5,6 +5,7 @@ package indextranslator.audio
 
 import indextranslator.audio.soxr.soxr_oneshot
 import indextranslator.audio.soxr.soxr_quality_spec_t
+import kotlinx.cinterop.ULongVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
@@ -13,7 +14,6 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
-import kotlinx.cinterop.ULongVar
 import kotlin.math.ceil
 
 /**

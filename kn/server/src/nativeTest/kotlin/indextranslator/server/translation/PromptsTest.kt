@@ -59,11 +59,19 @@ class PromptsTest {
             targetLang = "zh",
             sourceLang = "en",
             glossary = linkedMapOf("2" to "two", "10" to "ten", "Springfield" to "春田市", " Nexus " to " 星联 "),
-            hardConstraints = listOf("1. Use formal register", "2) Keep numbers", "3、Third\n 4.  Fourth\n\n- dash", "【硬性要求】already tagged"),
+            hardConstraints = listOf(
+                "1. Use formal register",
+                "2) Keep numbers",
+                "3、Third\n 4.  Fourth\n\n- dash",
+                "【硬性要求】already tagged",
+            ),
             softConstraints = listOf("Prefer short sentences\nAvoid idioms", "【注意】tag", "【软性要求】x", "12 twelve"),
             genre = " 新闻 ",
         )
-        assertEquals("请将以下英语新闻翻译成中文，并且严格遵循所有约束要求。\n\n【源文】\nDr. Smith moved.\n\n【约束要求】\n1. 【硬性要求】Use formal register\n2. 【硬性要求】Keep numbers\n3. 【硬性要求】Third\n4. 【硬性要求】Fourth\n5. 【硬性要求】- dash\n6. 【硬性要求】already tagged\n7. 【硬性要求】专名/术语对照: 2→two、10→ten、Springfield→春田市、Nexus→星联\n8. 【注意】Prefer short sentences\n9. 【注意】Avoid idioms\n10. 【注意】tag\n11. 【软性要求】x\n12. 【注意】twelve\n\n只输出译文，不要有任何额外说明。", buildPrompt(input))
+        assertEquals(
+            "请将以下英语新闻翻译成中文，并且严格遵循所有约束要求。\n\n【源文】\nDr. Smith moved.\n\n【约束要求】\n1. 【硬性要求】Use formal register\n2. 【硬性要求】Keep numbers\n3. 【硬性要求】Third\n4. 【硬性要求】Fourth\n5. 【硬性要求】- dash\n6. 【硬性要求】already tagged\n7. 【硬性要求】专名/术语对照: 2→two、10→ten、Springfield→春田市、Nexus→星联\n8. 【注意】Prefer short sentences\n9. 【注意】Avoid idioms\n10. 【注意】tag\n11. 【软性要求】x\n12. 【注意】twelve\n\n只输出译文，不要有任何额外说明。",
+            buildPrompt(input),
+        )
     }
 
     @Test
@@ -77,7 +85,10 @@ class PromptsTest {
             softConstraints = null,
             genre = null,
         )
-        assertEquals("请将以下文本翻译成日语，并且严格遵循所有约束要求。\n\n【源文】\n{\"a\":\"b\"}\n\n【约束要求】\n1. 【硬性要求】Output JSON\n\n请以相同的 JSON 格式输出翻译结果，key 保持不变，value 为对应译文。只输出 JSON，不要有任何额外说明。", buildPrompt(input))
+        assertEquals(
+            "请将以下文本翻译成日语，并且严格遵循所有约束要求。\n\n【源文】\n{\"a\":\"b\"}\n\n【约束要求】\n1. 【硬性要求】Output JSON\n\n请以相同的 JSON 格式输出翻译结果，key 保持不变，value 为对应译文。只输出 JSON，不要有任何额外说明。",
+            buildPrompt(input),
+        )
     }
 
     @Test
@@ -91,7 +102,10 @@ class PromptsTest {
             softConstraints = listOf("be nice"),
             genre = "",
         )
-        assertEquals("请将以下文本翻译成日语，并且严格遵循所有约束要求。\n\n【源文】\n{\"a\":\"b\"}\n\n【约束要求】\n1. 【注意】be nice\n\n只输出译文，不要有任何额外说明。", buildPrompt(input))
+        assertEquals(
+            "请将以下文本翻译成日语，并且严格遵循所有约束要求。\n\n【源文】\n{\"a\":\"b\"}\n\n【约束要求】\n1. 【注意】be nice\n\n只输出译文，不要有任何额外说明。",
+            buildPrompt(input),
+        )
     }
 
     @Test
@@ -105,7 +119,10 @@ class PromptsTest {
             softConstraints = null,
             genre = null,
         )
-        assertEquals("请将以下文本翻译成日语，并且严格遵循所有约束要求。\n\n【源文】\n[1]\n\n【约束要求】\n1. 【硬性要求】json please\n\n只输出译文，不要有任何额外说明。", buildPrompt(input))
+        assertEquals(
+            "请将以下文本翻译成日语，并且严格遵循所有约束要求。\n\n【源文】\n[1]\n\n【约束要求】\n1. 【硬性要求】json please\n\n只输出译文，不要有任何额外说明。",
+            buildPrompt(input),
+        )
     }
 
     @Test
@@ -119,34 +136,52 @@ class PromptsTest {
             softConstraints = null,
             genre = null,
         )
-        assertEquals("请将以下文本翻译成中文，并且严格遵循所有约束要求。\n\n【源文】\nx\n\n【约束要求】\n1. 【硬性要求】spaced\n2. 【硬性要求】ideographic\n\n只输出译文，不要有任何额外说明。", buildPrompt(input))
+        assertEquals(
+            "请将以下文本翻译成中文，并且严格遵循所有约束要求。\n\n【源文】\nx\n\n【约束要求】\n1. 【硬性要求】spaced\n2. 【硬性要求】ideographic\n\n只输出译文，不要有任何额外说明。",
+            buildPrompt(input),
+        )
     }
 
     @Test
     fun document_zh_en() {
-        assertEquals("请将以下中文小说翻译成英语，并且严格遵循所有约束要求。\n\n这是一段长篇连续文本，请完整处理全部内容，并在全文范围内保持译名和表达一致。\n\n【约束要求】\n\n1. 完整翻译所有内容，不要遗漏、概括、合并或添加内容。\n2. 保持人名、地名、称谓和术语在全文中一致。\n3. 保持原文的章节、段落和内容顺序。\n\n只输出译文，不要有任何额外说明。\n\n【源文】\n\n第一段 \$& \$1 \n\n第二段", buildDocumentPrompt("zh-en", "  第一段 \$& \$1 \n\n第二段  "))
+        assertEquals(
+            "请将以下中文小说翻译成英语，并且严格遵循所有约束要求。\n\n这是一段长篇连续文本，请完整处理全部内容，并在全文范围内保持译名和表达一致。\n\n【约束要求】\n\n1. 完整翻译所有内容，不要遗漏、概括、合并或添加内容。\n2. 保持人名、地名、称谓和术语在全文中一致。\n3. 保持原文的章节、段落和内容顺序。\n\n只输出译文，不要有任何额外说明。\n\n【源文】\n\n第一段 \$& \$1 \n\n第二段",
+            buildDocumentPrompt("zh-en", "  第一段 \$& \$1 \n\n第二段  "),
+        )
     }
 
     @Test
     fun document_en_zh() {
-        assertEquals("请将以下英文小说翻译成中文，并且严格遵循所有约束要求。\n\n这是一段长篇连续文本，请完整处理全部内容，并在全文范围内保持译名和表达一致。\n\n【约束要求】\n\n1. 完整翻译所有内容，不要遗漏、概括、合并或添加内容。\n2. 保持人名、地名、称谓和术语在全文中一致。\n3. 保持原文的章节、段落和内容顺序。\n\n只输出译文，不要有任何额外说明。\n\n【源文】\n\n第一段 \$& \$1 \n\n第二段", buildDocumentPrompt("en-zh", "  第一段 \$& \$1 \n\n第二段  "))
+        assertEquals(
+            "请将以下英文小说翻译成中文，并且严格遵循所有约束要求。\n\n这是一段长篇连续文本，请完整处理全部内容，并在全文范围内保持译名和表达一致。\n\n【约束要求】\n\n1. 完整翻译所有内容，不要遗漏、概括、合并或添加内容。\n2. 保持人名、地名、称谓和术语在全文中一致。\n3. 保持原文的章节、段落和内容顺序。\n\n只输出译文，不要有任何额外说明。\n\n【源文】\n\n第一段 \$& \$1 \n\n第二段",
+            buildDocumentPrompt("en-zh", "  第一段 \$& \$1 \n\n第二段  "),
+        )
     }
 
     @Test
     fun document_zh_ja() {
-        assertEquals("请将以下中文小说翻译成日语，并且严格遵循所有约束要求。\n\n这是一段长篇连续文本，请完整处理全部内容，并在全文范围内保持译名和表达一致。\n\n【约束要求】\n\n1. 完整翻译所有内容，不要遗漏、概括、合并或添加内容。\n2. 保持人名、地名、称谓和术语在全文中一致。\n3. 保持原文的章节、段落和内容顺序。\n\n只输出译文，不要有任何额外说明。\n\n【源文】\n\n第一段 \$& \$1 \n\n第二段", buildDocumentPrompt("zh-ja", "  第一段 \$& \$1 \n\n第二段  "))
+        assertEquals(
+            "请将以下中文小说翻译成日语，并且严格遵循所有约束要求。\n\n这是一段长篇连续文本，请完整处理全部内容，并在全文范围内保持译名和表达一致。\n\n【约束要求】\n\n1. 完整翻译所有内容，不要遗漏、概括、合并或添加内容。\n2. 保持人名、地名、称谓和术语在全文中一致。\n3. 保持原文的章节、段落和内容顺序。\n\n只输出译文，不要有任何额外说明。\n\n【源文】\n\n第一段 \$& \$1 \n\n第二段",
+            buildDocumentPrompt("zh-ja", "  第一段 \$& \$1 \n\n第二段  "),
+        )
     }
 
     @Test
     fun document_ja_zh() {
-        assertEquals("请将以下日文小说翻译成中文，并且严格遵循所有约束要求。\n\n这是一段长篇连续文本，请完整处理全部内容，并在全文范围内保持译名和表达一致。\n\n【约束要求】\n\n1. 完整翻译所有内容，不要遗漏、概括、合并或添加内容。\n2. 保持人名、地名、称谓和术语在全文中一致。\n3. 保持原文的章节、段落和内容顺序。\n\n只输出译文，不要有任何额外说明。\n\n【源文】\n\n第一段 \$& \$1 \n\n第二段", buildDocumentPrompt("ja-zh", "  第一段 \$& \$1 \n\n第二段  "))
+        assertEquals(
+            "请将以下日文小说翻译成中文，并且严格遵循所有约束要求。\n\n这是一段长篇连续文本，请完整处理全部内容，并在全文范围内保持译名和表达一致。\n\n【约束要求】\n\n1. 完整翻译所有内容，不要遗漏、概括、合并或添加内容。\n2. 保持人名、地名、称谓和术语在全文中一致。\n3. 保持原文的章节、段落和内容顺序。\n\n只输出译文，不要有任何额外说明。\n\n【源文】\n\n第一段 \$& \$1 \n\n第二段",
+            buildDocumentPrompt("ja-zh", "  第一段 \$& \$1 \n\n第二段  "),
+        )
     }
 
     @Test
     fun templatesAreTheBunServersFiles() {
         for (direction in DOCUMENT_DIRECTIONS) {
-            val file = listOf("../../prompts", "../prompts", "prompts").map { "$it/nailong_$direction.txt" }.firstOrNull { SystemFileSystem.exists(Path(it)) }
-                ?: return // the repository's prompts directory is not reachable from this working directory
+            val file =
+                listOf("../../prompts", "../prompts", "prompts").map {
+                    "$it/nailong_$direction.txt"
+                }.firstOrNull { SystemFileSystem.exists(Path(it)) }
+                    ?: return // the repository's prompts directory is not reachable from this working directory
             val text = SystemFileSystem.source(Path(file)).buffered().use { it.readString() }
             assertEquals(text, NATIVELONG_TEMPLATES.getValue(direction))
         }

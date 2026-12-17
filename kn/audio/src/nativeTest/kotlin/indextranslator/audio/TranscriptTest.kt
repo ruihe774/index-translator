@@ -38,7 +38,10 @@ class TranscriptTest {
     fun the_pieces_are_laid_out_with_silence_between_them() {
         val cut = cutAudio(FloatArray(2000) { it.toFloat() }, plan)
         assertEquals(330, cut.size)
-        assertEquals(listOf(80f, 219f, 0f, 0f, 980f, 1119f), listOf(cut[0], cut[139], cut[140], cut[189], cut[190], cut[329]))
+        assertEquals(
+            listOf(80f, 219f, 0f, 0f, 980f, 1119f),
+            listOf(cut[0], cut[139], cut[140], cut[189], cut[190], cut[329]),
+        )
     }
 
     @Test
@@ -109,7 +112,10 @@ class TranscriptTest {
 
     @Test
     fun music_windows_are_10_s_every_5_s_the_last_one_ending_with_the_recording() {
-        assertEquals(listOf(0 until 1000, 500 until 1500, 1000 until 2000, 1300 until 2300), musicWindows(23 * RATE, RATE))
+        assertEquals(
+            listOf(0 until 1000, 500 until 1500, 1000 until 2000, 1300 until 2300),
+            musicWindows(23 * RATE, RATE),
+        )
         assertEquals(listOf(0 until 1000, 500 until 1500, 1000 until 2000), musicWindows(20 * RATE, RATE))
         assertEquals(359, musicWindows(1800 * RATE, RATE).size)
         assertEquals(listOf(0 until 400), musicWindows(4 * RATE, RATE))
@@ -130,7 +136,10 @@ class TranscriptTest {
             listOf(98 * RATE until 112 * RATE, 198 * RATE until 212 * RATE),
             musicRegions(windows, scored(100, 200), total, RATE),
         )
-        assertEquals(listOf(0 until 17 * RATE, 588 * RATE until total), musicRegions(windows, scored(5, 590), total, RATE))
+        assertEquals(
+            listOf(0 until 17 * RATE, 588 * RATE until total),
+            musicRegions(windows, scored(5, 590), total, RATE),
+        )
         assertEquals(listOf(0 until total), musicRegions(windows, windows.map { 0.7 }, total, RATE))
     }
 

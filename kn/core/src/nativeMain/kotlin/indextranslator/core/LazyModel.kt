@@ -5,8 +5,6 @@
 package indextranslator.core
 
 import indextranslator.api.FeatureStatus
-import kotlin.time.Duration
-import kotlin.time.TimeSource
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
@@ -24,6 +22,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 class LazyModel(
     parentScope: CoroutineScope,

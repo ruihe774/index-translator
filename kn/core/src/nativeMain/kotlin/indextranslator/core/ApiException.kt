@@ -35,6 +35,7 @@ class Cancelled(message: String = "the request was cancelled") : CancellationExc
  */
 fun Throwable.toApiException(): ApiException = when (this) {
     is ApiException -> this
+
     else -> {
         log("api", "unexpected error: ${stackTraceToString()}")
         ApiException(500, ErrorCode.InternalError, "internal server error")

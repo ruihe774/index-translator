@@ -4,16 +4,16 @@ package indextranslator.llama
 
 import indextranslator.api.GpuMemory
 import indextranslator.llama.capi.ggml_backend_dev_count
-import indextranslator.llama.capi.ggml_backend_dev_type.GGML_BACKEND_DEVICE_TYPE_ACCEL
-import indextranslator.llama.capi.ggml_backend_dev_type.GGML_BACKEND_DEVICE_TYPE_CPU
-import indextranslator.llama.capi.ggml_backend_dev_type.GGML_BACKEND_DEVICE_TYPE_GPU
-import indextranslator.llama.capi.ggml_backend_dev_type.GGML_BACKEND_DEVICE_TYPE_IGPU
-import indextranslator.llama.capi.ggml_backend_dev_type.GGML_BACKEND_DEVICE_TYPE_META
 import indextranslator.llama.capi.ggml_backend_dev_description
 import indextranslator.llama.capi.ggml_backend_dev_get
 import indextranslator.llama.capi.ggml_backend_dev_memory
 import indextranslator.llama.capi.ggml_backend_dev_name
 import indextranslator.llama.capi.ggml_backend_dev_type
+import indextranslator.llama.capi.ggml_backend_dev_type.GGML_BACKEND_DEVICE_TYPE_ACCEL
+import indextranslator.llama.capi.ggml_backend_dev_type.GGML_BACKEND_DEVICE_TYPE_CPU
+import indextranslator.llama.capi.ggml_backend_dev_type.GGML_BACKEND_DEVICE_TYPE_GPU
+import indextranslator.llama.capi.ggml_backend_dev_type.GGML_BACKEND_DEVICE_TYPE_IGPU
+import indextranslator.llama.capi.ggml_backend_dev_type.GGML_BACKEND_DEVICE_TYPE_META
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
@@ -52,7 +52,11 @@ object Devices {
                 GGML_BACKEND_DEVICE_TYPE_ACCEL -> DeviceType.Accelerator
                 GGML_BACKEND_DEVICE_TYPE_META -> DeviceType.Meta
             }
-            Device(type, ggml_backend_dev_name(dev)?.toKString().orEmpty(), ggml_backend_dev_description(dev)?.toKString().orEmpty())
+            Device(
+                type,
+                ggml_backend_dev_name(dev)?.toKString().orEmpty(),
+                ggml_backend_dev_description(dev)?.toKString().orEmpty(),
+            )
         }
     }
 

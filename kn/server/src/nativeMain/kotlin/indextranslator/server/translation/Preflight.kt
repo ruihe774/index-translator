@@ -26,14 +26,13 @@ private fun vulkanLoaderInstalled(): Boolean {
     return true
 }
 
-internal fun noGpuMessage(vulkanLoader: Boolean): String =
-    if (vulkanLoader) {
-        "No GPU with a Vulkan driver was found. Install the Vulkan driver for your graphics card ($DRIVERS); " +
-            "\"vulkaninfo --summary\" lists what Vulkan sees. $CPU_HINT"
-    } else {
-        "Vulkan is not installed: the system has no libvulkan.so.1. Install the Vulkan loader (libvulkan1 on Debian and " +
-            "Ubuntu, vulkan-loader on Fedora, vulkan-icd-loader on Arch) and the driver for your graphics card ($DRIVERS). $CPU_HINT"
-    }
+internal fun noGpuMessage(vulkanLoader: Boolean): String = if (vulkanLoader) {
+    "No GPU with a Vulkan driver was found. Install the Vulkan driver for your graphics card ($DRIVERS); " +
+        "\"vulkaninfo --summary\" lists what Vulkan sees. $CPU_HINT"
+} else {
+    "Vulkan is not installed: the system has no libvulkan.so.1. Install the Vulkan loader (libvulkan1 on Debian and " +
+        "Ubuntu, vulkan-loader on Fedora, vulkan-icd-loader on Arch) and the driver for your graphics card ($DRIVERS). $CPU_HINT"
+}
 
 internal fun missingModelMessage(modelsDir: Path, model: ModelSpec): String =
     "The model ${model.id} is not in $modelsDir (${model.file}). ${FETCH_ADVICE.replaceFirstChar { it.uppercase() }}."

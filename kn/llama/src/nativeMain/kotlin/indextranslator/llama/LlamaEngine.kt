@@ -8,15 +8,15 @@ import indextranslator.api.FinishReason
 import indextranslator.api.GpuMemory
 import indextranslator.api.Usage
 import indextranslator.core.EngineThread
-import kotlin.coroutines.cancellation.CancellationException
-import kotlin.math.roundToLong
-import kotlin.time.DurationUnit
-import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToLong
+import kotlin.time.DurationUnit
+import kotlin.time.TimeSource
 
 /** How long a generation took, as the engine measured it. */
 data class EngineTimings(val promptMs: Long, val generationMs: Long, val tokensPerSecond: Double)
@@ -112,7 +112,13 @@ class LlamaEngine : TextEngine {
         val tokens = m.tokenize(content)
         val promptTokens = tokens.size
         val room = m.ctxSize - promptTokens
-        if (room < 1) throw EngineException("generation failed: the prompt ($promptTokens tokens) does not fit the ${m.ctxSize}-token context")
+        if (room <
+            1
+        ) {
+            throw EngineException(
+                "generation failed: the prompt ($promptTokens tokens) does not fit the ${m.ctxSize}-token context",
+            )
+        }
         val limit = if (maxTokens > 0) minOf(maxTokens, room) else room
 
         m.reset()
@@ -159,7 +165,13 @@ class LlamaEngine : TextEngine {
                 EngineTimings(
                     promptMs = (generationStart - promptStart).toDouble(DurationUnit.MILLISECONDS).roundToLong(),
                     generationMs = generationMs.roundToLong(),
-                    tokensPerSecond = if (generationMs > 0) (produced * 1000.0 / generationMs * 100).roundToLong() / 100.0 else 0.0,
+                    tokensPerSecond = if (generationMs >
+                        0
+                    ) {
+                        (produced * 1000.0 / generationMs * 100).roundToLong() / 100.0
+                    } else {
+                        0.0
+                    },
                 ),
             ),
         )

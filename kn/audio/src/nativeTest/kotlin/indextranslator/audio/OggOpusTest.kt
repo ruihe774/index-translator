@@ -19,7 +19,14 @@ private fun slowCrc(bytes: ByteArray): Int {
 private fun ByteArray.put(at: Int, v: Long, n: Int) = repeat(n) { this[at + it] = (v shr (8 * it)).toByte() }
 
 /** One Ogg page holding `body`, cut by `lacing` (which must add up to its length). */
-private fun page(body: ByteArray, lacing: List<Int>, sequence: Int, flags: Int = 0, granule: Long = 0, serial: Int = 1): ByteArray {
+private fun page(
+    body: ByteArray,
+    lacing: List<Int>,
+    sequence: Int,
+    flags: Int = 0,
+    granule: Long = 0,
+    serial: Int = 1,
+): ByteArray {
     val out = ByteArray(27 + lacing.size + body.size)
     "OggS".forEachIndexed { i, c -> out[i] = c.code.toByte() }
     out[5] = flags.toByte()
@@ -61,7 +68,14 @@ private fun muxed(packets: List<ByteArray>, preSkip: Int = 312, end: Int? = null
     return out + mux.finish()
 }
 
-private class ParsedPage(val flags: Int, val granule: Long, val serial: Int, val sequence: Int, val packets: List<ByteArray>, val crcOk: Boolean)
+private class ParsedPage(
+    val flags: Int,
+    val granule: Long,
+    val serial: Int,
+    val sequence: Int,
+    val packets: List<ByteArray>,
+    val crcOk: Boolean,
+)
 
 private fun pagesOf(bytes: ByteArray): List<ParsedPage> {
     val out = mutableListOf<ParsedPage>()
@@ -86,14 +100,23 @@ private fun pagesOf(bytes: ByteArray): List<ParsedPage> {
             }
         }
         val granule = bytes.u32le(at + 6) or (bytes.u32le(at + 10) shl 32)
-        out += ParsedPage(bytes.u8(at + 5), granule, bytes.i32le(at + 14), bytes.i32le(at + 18), packets, slowCrc(whole) == stored)
+        out +=
+            ParsedPage(
+                bytes.u8(at + 5),
+                granule,
+                bytes.i32le(at + 14),
+                bytes.i32le(at + 18),
+                packets,
+                slowCrc(whole) == stored,
+            )
         at += length
     }
     return out
 }
 
 class OggOpusTest {
-    private fun packet(size: Int, validDuration: Int = 960) = OpusPacket(ByteArray(size) { (size and 0xff).toByte() }, 960, validDuration)
+    private fun packet(size: Int, validDuration: Int = 960) =
+        OpusPacket(ByteArray(size) { (size and 0xff).toByte() }, 960, validDuration)
 
     @Test
     fun packet_durations_come_from_the_toc_byte() {
@@ -194,7 +217,8 @@ class OggOpusTest {
             "missing or out of order" to headers() + page(celt(), listOf(40), 3, flags = 0x04, granule = 960),
             "more than one stream" to headers() + page(celt(), listOf(40), 2, serial = 2, granule = 960),
             "more than one stream" to good + good,
-            "does not hold Opus" to page(byteArrayOf(1) + "vorbis-------------------".encodeToByteArray(), listOf(26), 0, flags = 0x02) +
+            "does not hold Opus" to
+                page(byteArrayOf(1) + "vorbis-------------------".encodeToByteArray(), listOf(26), 0, flags = 0x02) +
                 page(ByteArray(8), listOf(8), 1),
             "mapping family 1" to headers { it[18] = 1 },
             "version 16" to headers { it[8] = 0x10 },

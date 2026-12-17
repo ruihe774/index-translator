@@ -45,14 +45,23 @@ internal class SegmentWorker {
         val dir = model.dir(config)
         when (model) {
             SegmentModel.Sat -> {
-                val json = tokenizerJson.decodeFromString(TokenizerJson.serializer(), readText(Path(dir, "tokenizer.json")))
+                val json = tokenizerJson.decodeFromString(
+                    TokenizerJson.serializer(),
+                    readText(Path(dir, "tokenizer.json")),
+                )
                 val tokenizer = XlmrTokenizer(json)
                 sat = LoadedSat(SatEngine.load(Path(dir, "model.onnx").toString(), threads), tokenizer)
             }
+
             SegmentModel.Labse -> {
                 val tokenizer = WordPieceTokenizer(readText(Path(dir, "vocab.txt")))
                 val dense = readDense(readBytes(Path(dir, "dense.safetensors")))
-                labse = LoadedLabse(Embedder.load(Path(dir, "model.gguf").toString(), threads, DIMENSIONS), tokenizer, dense)
+                labse =
+                    LoadedLabse(
+                        Embedder.load(Path(dir, "model.gguf").toString(), threads, DIMENSIONS),
+                        tokenizer,
+                        dense,
+                    )
             }
         }
     }
@@ -65,6 +74,7 @@ internal class SegmentWorker {
                 sat?.engine?.close()
                 sat = null
             }
+
             SegmentModel.Labse -> {
                 labse?.encoder?.close()
                 labse = null
@@ -78,22 +88,24 @@ internal class SegmentWorker {
         findBoundaries(loaded.tokenizer, texts, loaded.engine, minProbability) { context.ensureActive() }
     }
 
-    suspend fun align(unit: AlignUnit, source: List<String>, target: List<String>): List<AlignedPair> =
-        thread.run {
-            val loaded = checkNotNull(labse) { "the alignment model is not loaded" }
-            val context = currentCoroutineContext()
-            // A paragraph is read by its opening and weighed by its whole length.
-            val read = if (unit == AlignUnit.Paragraphs) openings(source, target) else Openings(source, target)
-            val embeddings = embed(loaded.tokenizer, loaded.dense, read.source + read.target, loaded.encoder) { context.ensureActive() }
-            val lengths = if (unit == AlignUnit.Paragraphs) {
-                translatedLengths(source, target)
-            } else {
-                Lengths(source.map(::lengthOf), target.map(::lengthOf))
+    suspend fun align(unit: AlignUnit, source: List<String>, target: List<String>): List<AlignedPair> = thread.run {
+        val loaded = checkNotNull(labse) { "the alignment model is not loaded" }
+        val context = currentCoroutineContext()
+        // A paragraph is read by its opening and weighed by its whole length.
+        val read = if (unit == AlignUnit.Paragraphs) openings(source, target) else Openings(source, target)
+        val embeddings =
+            embed(loaded.tokenizer, loaded.dense, read.source + read.target, loaded.encoder) {
+                context.ensureActive()
             }
-            alignSentences(
-                Sentences(embeddings.subList(0, source.size), lengths.source),
-                Sentences(embeddings.subList(source.size, embeddings.size), lengths.target),
-                unit,
-            )
+        val lengths = if (unit == AlignUnit.Paragraphs) {
+            translatedLengths(source, target)
+        } else {
+            Lengths(source.map(::lengthOf), target.map(::lengthOf))
         }
+        alignSentences(
+            Sentences(embeddings.subList(0, source.size), lengths.source),
+            Sentences(embeddings.subList(source.size, embeddings.size), lengths.target),
+            unit,
+        )
+    }
 }

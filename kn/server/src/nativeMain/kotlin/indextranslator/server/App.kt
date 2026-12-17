@@ -48,7 +48,6 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,10 +56,11 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 import platform.posix._exit
 import platform.posix.fflush
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** Everything the routes call, built once per server. */
 class App(val config: Config) {
@@ -179,7 +179,10 @@ suspend fun ApplicationCall.respondError(cause: Throwable) {
     if (cause is CancellationException) throw cause
     val error = cause.toApiError()
     error.headers.forEach { (name, value) -> response.header(name, value) }
-    respond(HttpStatusCode.fromValue(error.status), ErrorResponse(ErrorBody(error.code, error.message ?: "", error.details)))
+    respond(
+        HttpStatusCode.fromValue(error.status),
+        ErrorResponse(ErrorBody(error.code, error.message ?: "", error.details)),
+    )
 }
 
 class AccessConfig {
@@ -193,11 +196,19 @@ val AccessControl = createRouteScopedPlugin("AccessControl", ::AccessConfig) {
     onCall { call ->
         val host = call.request.headers[HttpHeaders.Host].orEmpty()
         if (!hostAllowed(hosts, host)) {
-            throw ApiException(403, ErrorCode.ForbiddenHost, "this Host header is not allowed; add the host name to ALLOWED_HOSTS")
+            throw ApiException(
+                403,
+                ErrorCode.ForbiddenHost,
+                "this Host header is not allowed; add the host name to ALLOWED_HOSTS",
+            )
         }
         val origin = call.request.headers[HttpHeaders.Origin] ?: return@onCall
         if (!sameOrigin(origin, host) && !originAllowed(config.allowedOrigins, origin)) {
-            throw ApiException(403, ErrorCode.ForbiddenOrigin, "cross-origin requests are not allowed; add the origin to ALLOWED_ORIGINS")
+            throw ApiException(
+                403,
+                ErrorCode.ForbiddenOrigin,
+                "cross-origin requests are not allowed; add the origin to ALLOWED_ORIGINS",
+            )
         }
     }
 }

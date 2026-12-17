@@ -14,7 +14,9 @@ class TokenizerTest {
         }
     }
 
-    private val wordPiece: WordPieceTokenizer? by lazy { readModelText("labse", "vocab.txt")?.let(::WordPieceTokenizer) }
+    private val wordPiece: WordPieceTokenizer? by lazy {
+        readModelText("labse", "vocab.txt")?.let(::WordPieceTokenizer)
+    }
 
     @Test
     fun xlmrTokensAndOffsetsMatchHuggingFace() {
@@ -29,7 +31,13 @@ class TokenizerTest {
     @Test
     fun wordPieceMatchesHuggingFace() {
         val tokenizer = wordPiece ?: return
-        for (case in TOKEN_CASES) assertContentEquals(case.wordPiece, tokenizer.encode(case.text), "ids of ${case.text}")
+        for (case in TOKEN_CASES) {
+            assertContentEquals(
+                case.wordPiece,
+                tokenizer.encode(case.text),
+                "ids of ${case.text}",
+            )
+        }
     }
 
     @Test

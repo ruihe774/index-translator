@@ -16,34 +16,84 @@ val ApiJson: Json = Json {
 
 @Serializable
 enum class ErrorCode {
-    @SerialName("invalid_request") InvalidRequest,
-    @SerialName("unsupported_language_pair") UnsupportedLanguagePair,
-    @SerialName("input_too_long") InputTooLong,
-    @SerialName("body_too_large") BodyTooLarge,
-    @SerialName("image_too_large") ImageTooLarge,
-    @SerialName("image_unavailable") ImageUnavailable,
-    @SerialName("queue_full") QueueFull,
-    @SerialName("engine_error") EngineError,
-    @SerialName("engine_unavailable") EngineUnavailable,
-    @SerialName("speech_error") SpeechError,
-    @SerialName("speech_unavailable") SpeechUnavailable,
-    @SerialName("transcribe_unavailable") TranscribeUnavailable,
-    @SerialName("segment_error") SegmentError,
-    @SerialName("segment_unavailable") SegmentUnavailable,
-    @SerialName("align_unavailable") AlignUnavailable,
-    @SerialName("webpage_error") WebpageError,
-    @SerialName("webpage_unavailable") WebpageUnavailable,
-    @SerialName("forbidden_webpage") ForbiddenWebpage,
-    @SerialName("push_unavailable") PushUnavailable,
-    @SerialName("not_found") NotFound,
-    @SerialName("method_not_allowed") MethodNotAllowed,
-    @SerialName("unsupported_media_type") UnsupportedMediaType,
-    @SerialName("forbidden_origin") ForbiddenOrigin,
-    @SerialName("forbidden_host") ForbiddenHost,
-    @SerialName("internal_error") InternalError,
+    @SerialName("invalid_request")
+    InvalidRequest,
+
+    @SerialName("unsupported_language_pair")
+    UnsupportedLanguagePair,
+
+    @SerialName("input_too_long")
+    InputTooLong,
+
+    @SerialName("body_too_large")
+    BodyTooLarge,
+
+    @SerialName("image_too_large")
+    ImageTooLarge,
+
+    @SerialName("image_unavailable")
+    ImageUnavailable,
+
+    @SerialName("queue_full")
+    QueueFull,
+
+    @SerialName("engine_error")
+    EngineError,
+
+    @SerialName("engine_unavailable")
+    EngineUnavailable,
+
+    @SerialName("speech_error")
+    SpeechError,
+
+    @SerialName("speech_unavailable")
+    SpeechUnavailable,
+
+    @SerialName("transcribe_unavailable")
+    TranscribeUnavailable,
+
+    @SerialName("segment_error")
+    SegmentError,
+
+    @SerialName("segment_unavailable")
+    SegmentUnavailable,
+
+    @SerialName("align_unavailable")
+    AlignUnavailable,
+
+    @SerialName("webpage_error")
+    WebpageError,
+
+    @SerialName("webpage_unavailable")
+    WebpageUnavailable,
+
+    @SerialName("forbidden_webpage")
+    ForbiddenWebpage,
+
+    @SerialName("push_unavailable")
+    PushUnavailable,
+
+    @SerialName("not_found")
+    NotFound,
+
+    @SerialName("method_not_allowed")
+    MethodNotAllowed,
+
+    @SerialName("unsupported_media_type")
+    UnsupportedMediaType,
+
+    @SerialName("forbidden_origin")
+    ForbiddenOrigin,
+
+    @SerialName("forbidden_host")
+    ForbiddenHost,
+
+    @SerialName("internal_error")
+    InternalError,
 
     /** Only ever the code of an `error` event: a client that went away is sent no response. */
-    @SerialName("cancelled") Cancelled,
+    @SerialName("cancelled")
+    Cancelled,
 }
 
 @Serializable
@@ -67,8 +117,11 @@ data class ErrorResponse(val error: ErrorBody)
 
 @Serializable
 enum class FinishReason {
-    @SerialName("stop") Stop,
-    @SerialName("length") Length,
+    @SerialName("stop")
+    Stop,
+
+    @SerialName("length")
+    Length,
 }
 
 @Serializable
@@ -112,8 +165,11 @@ data class TokenizeResponse(
 
 @Serializable
 enum class ModelKind {
-    @SerialName("chat") Chat,
-    @SerialName("document") Document,
+    @SerialName("chat")
+    Chat,
+
+    @SerialName("document")
+    Document,
 }
 
 @Serializable
@@ -177,33 +233,49 @@ data class ErrorEvent(val code: ErrorCode, val message: String, val details: Err
 
 @Serializable
 enum class EngineStatus {
-    @SerialName("loading") Loading,
-    @SerialName("ready") Ready,
-    @SerialName("error") Error,
-    @SerialName("stopped") Stopped,
+    @SerialName("loading")
+    Loading,
+
+    @SerialName("ready")
+    Ready,
+
+    @SerialName("error")
+    Error,
+
+    @SerialName("stopped")
+    Stopped,
 }
 
 /** SpeechStatus and SegmentStatus. */
 @Serializable
 enum class FeatureStatus {
-    @SerialName("unavailable") Unavailable,
-    @SerialName("stopped") Stopped,
-    @SerialName("starting") Starting,
-    @SerialName("ready") Ready,
-    @SerialName("error") Error,
+    @SerialName("unavailable")
+    Unavailable,
+
+    @SerialName("stopped")
+    Stopped,
+
+    @SerialName("starting")
+    Starting,
+
+    @SerialName("ready")
+    Ready,
+
+    @SerialName("error")
+    Error,
 }
 
 @Serializable
 enum class Availability {
-    @SerialName("available") Available,
-    @SerialName("unavailable") Unavailable,
+    @SerialName("available")
+    Available,
+
+    @SerialName("unavailable")
+    Unavailable,
 }
 
 @Serializable
-data class GpuMemory(
-    @SerialName("total_bytes") val totalBytes: Long,
-    @SerialName("free_bytes") val freeBytes: Long,
-)
+data class GpuMemory(@SerialName("total_bytes") val totalBytes: Long, @SerialName("free_bytes") val freeBytes: Long)
 
 @Serializable
 data class MissingModels(val required: List<String>, val optional: List<String>)
@@ -216,7 +288,11 @@ data class SpeechHealth(val status: FeatureStatus, val error: String? = null)
 
 /** `segment` and `align` of /health. */
 @Serializable
-data class SegmentHealth(val status: FeatureStatus, val error: String? = null, @SerialName("max_chars") val maxChars: Int)
+data class SegmentHealth(
+    val status: FeatureStatus,
+    val error: String? = null,
+    @SerialName("max_chars") val maxChars: Int,
+)
 
 @Serializable
 data class IntBounds(val min: Int, val max: Int)
@@ -246,9 +322,14 @@ data class OptionalFeature(
 /** How the server was started, which decides how the page tells the user to download a missing model. */
 @Serializable
 enum class StartedFrom {
-    @SerialName("source") Source,
-    @SerialName("appimage") Appimage,
-    @SerialName("windows_launcher") WindowsLauncher,
+    @SerialName("source")
+    Source,
+
+    @SerialName("appimage")
+    Appimage,
+
+    @SerialName("windows_launcher")
+    WindowsLauncher,
 }
 
 @Serializable
@@ -279,8 +360,11 @@ data class Segmentation(val texts: List<SegmentedText>)
 
 @Serializable
 enum class AlignUnit {
-    @SerialName("sentences") Sentences,
-    @SerialName("paragraphs") Paragraphs,
+    @SerialName("sentences")
+    Sentences,
+
+    @SerialName("paragraphs")
+    Paragraphs,
 }
 
 @Serializable
@@ -317,8 +401,11 @@ data class TranscriptionStartEvent(val duration: Double)
 
 @Serializable
 enum class TranscriptionStage {
-    @SerialName("separating") Separating,
-    @SerialName("transcribing") Transcribing,
+    @SerialName("separating")
+    Separating,
+
+    @SerialName("transcribing")
+    Transcribing,
 }
 
 @Serializable

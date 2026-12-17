@@ -91,6 +91,7 @@ fun cgroupCpus(procSelf: Path = Path("/proc/self"), cgroupRoot: Path = Path("/sy
                 controllers.isEmpty() -> readText(Path(cgroupRoot, *dirs.toTypedArray(), "cpu.max"))
                     ?.split(' ')
                     ?.let { cpuQuota(it[0].toLongOrNull(), it.getOrNull(1)?.toLongOrNull()) }
+
                 "cpu" in controllers.split(',') -> {
                     val dir = Path(cgroupRoot, controllers, *dirs.toTypedArray())
                     cpuQuota(
@@ -98,6 +99,7 @@ fun cgroupCpus(procSelf: Path = Path("/proc/self"), cgroupRoot: Path = Path("/sy
                         readText(Path(dir, "cpu.cfs_period_us"))?.toLongOrNull(),
                     )
                 }
+
                 else -> null
             }
         }

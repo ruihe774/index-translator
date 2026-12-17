@@ -17,21 +17,14 @@ import indextranslator.llama.GenerationEvent
 import indextranslator.llama.ModelOptions
 import indextranslator.llama.TextEngine
 import indextranslator.server.Emitter
-import kotlin.random.Random
-import kotlin.test.AfterTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
-import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -41,6 +34,13 @@ import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 private val TIMINGS = EngineTimings(promptMs = 5, generationMs = 10, tokensPerSecond = 200.0)
 
@@ -99,7 +99,8 @@ private val DOCUMENT = Models.all.first { it.id == "index-nailong-9b" }
 private fun request(json: String) = parseTranslateRequest(Json.parseToJsonElement(json).jsonObject, CHAT.id)
 
 private val chatRequest = request("""{"text":"Hello.","target_lang":"zh"}""")
-private val documentRequest = request("""{"text":"Hello.","source_lang":"en","target_lang":"zh","model":"index-nailong-9b"}""")
+private val documentRequest =
+    request("""{"text":"Hello.","source_lang":"en","target_lang":"zh","model":"index-nailong-9b"}""")
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TranslatorTest {
@@ -119,7 +120,12 @@ class TranslatorTest {
         }
 
         val config = Config.load(
-            mapOf("MODELS_DIR" to modelsDir.toString(), "CTX_SIZE" to "4096", "MAX_INPUT_TOKENS" to "1000", "MTP" to "0"),
+            mapOf(
+                "MODELS_DIR" to modelsDir.toString(),
+                "CTX_SIZE" to "4096",
+                "MAX_INPUT_TOKENS" to "1000",
+                "MTP" to "0",
+            ),
         )
         val engine = ScriptedEngine()
         val line = Line("translations", 4)
@@ -138,8 +144,10 @@ class TranslatorTest {
     }
 
     /** On a supervisor, as the server's scope is: a failed load fails its request, not the scope. */
-    private fun TestScope.setup(installed: List<ModelSpec> = Models.all) =
-        Setup(CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext.job)), installed)
+    private fun TestScope.setup(installed: List<ModelSpec> = Models.all) = Setup(
+        CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext.job)),
+        installed,
+    )
 
     @Test
     fun a_run_loads_the_model_once_and_says_start_deltas_and_done() = runTest {
@@ -153,7 +161,10 @@ class TranslatorTest {
         assertEquals(FinishReason.Stop, done.finishReason)
         assertEquals(Usage(promptTokens = 10, completionTokens = 3), done.usage)
         assertEquals(start.queueMs, done.timings.queueMs)
-        assertEquals(listOf(chatRequest.promptText to outputCap(10, null, contextBudget(4096, 10))), s.engine.generations)
+        assertEquals(
+            listOf(chatRequest.promptText to outputCap(10, null, contextBudget(4096, 10))),
+            s.engine.generations,
+        )
 
         s.run(chatRequest)
         assertEquals(listOf(CHAT.file), s.engine.loads, "a model already loaded is not loaded again")
@@ -162,7 +173,10 @@ class TranslatorTest {
     @Test
     fun max_output_tokens_is_the_cap_the_engine_is_given() = runTest {
         val s = setup()
-        s.translator.run(request("""{"text":"Hello.","target_lang":"zh","max_output_tokens":7}"""), s.line.enter()).toList()
+        s.translator.run(
+            request("""{"text":"Hello.","target_lang":"zh","max_output_tokens":7}"""),
+            s.line.enter(),
+        ).toList()
         assertEquals(7, s.engine.generations.single().second)
     }
 
@@ -248,7 +262,12 @@ class TranslatorTest {
         assertEquals(contextBudget(4096, 10), counted.availableOutputTokens)
 
         s.engine.count = { throw EngineException("the model is not loaded") }
-        assertEquals(ErrorCode.EngineUnavailable, assertFailsWith<ApiException> { s.translator.tokenize(chatRequest) }.code)
+        assertEquals(
+            ErrorCode.EngineUnavailable,
+            assertFailsWith<ApiException> {
+                s.translator.tokenize(chatRequest)
+            }.code,
+        )
     }
 
     @Test

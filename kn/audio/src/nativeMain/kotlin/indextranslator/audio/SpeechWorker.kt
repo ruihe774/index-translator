@@ -104,7 +104,11 @@ internal class SpeechWorker {
         }
         return try {
             loaded.synthesize(
-                text, lang, readWav(bytes), mapOf("duration_factor" to durationFactor(speed), "seed" to SEED.toString()), abort,
+                text,
+                lang,
+                readWav(bytes),
+                mapOf("duration_factor" to durationFactor(speed), "seed" to SEED.toString()),
+                abort,
             )
         } catch (_: AbortedException) {
             null
@@ -126,7 +130,9 @@ internal class SpeechWorker {
     private fun musicIn(samples: FloatArray, options: ModelOptions): List<IntRange> =
         MusicDetector(options).use { detector ->
             val windows = musicWindows(samples.size, TRANSCRIBE_RATE)
-            val scores = windows.map { Pcm(samples.copyOfRange(it.first, it.last + 1), TRANSCRIBE_RATE, 1).let(detector::music) }
+            val scores = windows.map {
+                Pcm(samples.copyOfRange(it.first, it.last + 1), TRANSCRIBE_RATE, 1).let(detector::music)
+            }
             musicRegions(windows, scores, samples.size, TRANSCRIBE_RATE)
         }
 
@@ -135,7 +141,12 @@ internal class SpeechWorker {
      * Silero VAD on the CPU (which cuts out long silence), MOSS. Every model is freed again afterwards. Raising
      * `abort` stops it between two segments; null when it did.
      */
-    fun transcribe(models: TranscribeModels, file: AnonymousFile, abort: AbortFlag, post: (TranscribeProgress) -> Unit): Transcribed? {
+    fun transcribe(
+        models: TranscribeModels,
+        file: AnonymousFile,
+        abort: AbortFlag,
+        post: (TranscribeProgress) -> Unit,
+    ): Transcribed? {
         unload()
         if (abort.raised) return null
         val pcm = readRecording(file.readAll())
@@ -188,6 +199,7 @@ internal class SpeechWorker {
         val reader = SegmentReader()
         val guard = LoopGuard(saidSeconds)
         var looped = false
+
         /** Posts `segments`; false once MOSS is caught in a loop, and from then on nothing more is posted. */
         fun send(segments: List<Segment>): Boolean {
             for (s in segments) {

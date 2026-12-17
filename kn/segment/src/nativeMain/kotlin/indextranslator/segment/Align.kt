@@ -106,7 +106,9 @@ private fun words(text: String): List<String> {
     while (i < cps.size) {
         val kind = when {
             latinOrNumber(cps[i]) -> latinOrNumber
+
             otherLetter(cps[i]) -> otherLetter
+
             else -> {
                 i++
                 continue
@@ -132,8 +134,7 @@ internal fun translatedLengths(source: List<String>, target: List<String>): Leng
     val t = target.map(::words)
     val inSource = s.flatten().toHashSet()
     val inTarget = t.flatten().toHashSet()
-    fun length(list: List<String>, other: Set<String>) =
-        list.filter { it !in other }.sumOf { it.codePoints().size }
+    fun length(list: List<String>, other: Set<String>) = list.filter { it !in other }.sumOf { it.codePoints().size }
     return Lengths(s.map { length(it, inTarget) }, t.map { length(it, inSource) })
 }
 
@@ -143,7 +144,9 @@ internal class Openings(val source: List<String>, val target: List<String>)
 internal fun openings(source: List<String>, target: List<String>): Openings {
     fun total(texts: List<String>) = texts.sumOf(::lengthOf)
     val sourceTotal = total(source)
-    val ratio = (total(target).toDouble() / (if (sourceTotal == 0) 1 else sourceTotal)).takeIf { it != 0.0 && !it.isNaN() } ?: 1.0
+    val ratio =
+        (total(target).toDouble() / (if (sourceTotal == 0) 1 else sourceTotal)).takeIf { it != 0.0 && !it.isNaN() }
+            ?: 1.0
     val n = roundHalfUp((OPENING * ratio).coerceIn(OPENING_MIN.toDouble(), OPENING_MAX.toDouble())).toInt()
     return Openings(source.map { opening(it, OPENING) }, target.map { opening(it, n) })
 }
@@ -180,7 +183,11 @@ private const val NOT_COMPUTED = Float.NaN
 /** The best path through both texts, in order; every item of each is in exactly one pair. */
 // The DP step and its backtrace, kept together as the paper writes them
 @Suppress("CyclomaticComplexMethod")
-internal fun alignSentences(source: Sentences, target: Sentences, unit: AlignUnit = AlignUnit.Sentences): List<AlignedPair> {
+internal fun alignSentences(
+    source: Sentences,
+    target: Sentences,
+    unit: AlignUnit = AlignUnit.Sentences,
+): List<AlignedPair> {
     val unmatched = unmatched(unit)
     val groups = groupsOf(unit)
     val n = source.embeddings.size
@@ -232,7 +239,8 @@ internal fun alignSentences(source: Sentences, target: Sentences, unit: AlignUni
         }
         val neighbours = if (count > 0) around / count else 0.0
         val embedding = 1 - similarity + NEIGHBOURS * neighbours + PER_SENTENCE * (a + b)
-        val length = lengthDistance(sumLengths(source.lengths, i, a) * ratio, sumLengths(target.lengths, j, b).toDouble())
+        val length =
+            lengthDistance(sumLengths(source.lengths, i, a) * ratio, sumLengths(target.lengths, j, b).toDouble())
         return ((1 - LENGTH) * embedding + LENGTH * length) * (a + b)
     }
 

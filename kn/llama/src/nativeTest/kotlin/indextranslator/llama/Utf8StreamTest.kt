@@ -9,7 +9,14 @@ class Utf8StreamTest {
     private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 
     /** One character of each length: a, e acute, euro sign, a CJK ideograph, a 4-byte emoji. */
-    private val samples = listOf(bytes(0x61), bytes(0xC3, 0xA9), bytes(0xE2, 0x82, 0xAC), bytes(0xE4, 0xB8, 0xAD), bytes(0xF0, 0x9F, 0x98, 0x80))
+    private val samples =
+        listOf(
+            bytes(0x61),
+            bytes(0xC3, 0xA9),
+            bytes(0xE2, 0x82, 0xAC),
+            bytes(0xE4, 0xB8, 0xAD),
+            bytes(0xF0, 0x9F, 0x98, 0x80),
+        )
 
     private val replacement = bytes(0xEF, 0xBF, 0xBD).decodeToString()
 
@@ -48,7 +55,10 @@ class Utf8StreamTest {
     @Test
     fun emptyPiecesChangeNothing() {
         val euro = samples[2]
-        assertEquals(listOf("", "", "", euro.decodeToString()), decode(byteArrayOf(), euro.copyOfRange(0, 2), byteArrayOf(), euro.copyOfRange(2, 3)))
+        assertEquals(
+            listOf("", "", "", euro.decodeToString()),
+            decode(byteArrayOf(), euro.copyOfRange(0, 2), byteArrayOf(), euro.copyOfRange(2, 3)),
+        )
     }
 
     @Test
