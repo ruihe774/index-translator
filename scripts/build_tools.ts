@@ -46,7 +46,8 @@ export async function checkout(repo: string, commit: string, dir: string): Promi
   }
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
-  await run(["git", "init", "--quiet"], dir);
+  // The pinned commits are SHA-1 ids; a user's init.defaultObjectFormat=sha256 could not fetch them
+  await run(["git", "init", "--quiet", "--object-format=sha1"], dir);
   await run(["git", "fetch", "--quiet", "--depth", "1", repo, commit], dir);
   await run(["git", "-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD"], dir);
 }
