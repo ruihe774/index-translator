@@ -6,7 +6,9 @@ package indextranslator.server.translation
 
 /** Characters of ECMAScript's WhiteSpace and LineTerminator. */
 internal fun Char.isJsSpace(): Boolean = when (this) {
-    '\t', '\n', '\u000B', '\u000C', '\r', ' ', '\u00A0', '\u1680', '\u2028', '\u2029', '\u202F', '\u205F', '\u3000', '\uFEFF' -> true
+    '\t', '\n', '\u000B', '\u000C', '\r', ' ', '\u00A0', '\u1680', '\u2028', '\u2029', '\u202F', '\u205F',
+    '\u3000', '\uFEFF',
+    -> true
     else -> this in '\u2000'..'\u200A'
 }
 

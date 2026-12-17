@@ -8,6 +8,7 @@ import kotlin.test.assertTrue
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -40,7 +41,7 @@ class EngineThreadTest {
                     inside.decrementAndGet()
                 }
             }
-        }.forEach { it.await() }
+        }.awaitAll()
         assertTrue(thread.started)
         assertEquals(1, most.value)
     }

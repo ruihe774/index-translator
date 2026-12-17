@@ -178,6 +178,8 @@ private fun lengthDistance(a: Double, b: Double): Double {
 private const val NOT_COMPUTED = Float.NaN
 
 /** The best path through both texts, in order; every item of each is in exactly one pair. */
+// The DP step and its backtrace, kept together as the paper writes them
+@Suppress("CyclomaticComplexMethod")
 internal fun alignSentences(source: Sentences, target: Sentences, unit: AlignUnit = AlignUnit.Sentences): List<AlignedPair> {
     val unmatched = unmatched(unit)
     val groups = groupsOf(unit)

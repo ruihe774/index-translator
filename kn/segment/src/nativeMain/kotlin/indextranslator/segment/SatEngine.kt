@@ -101,7 +101,8 @@ internal class SatEngine private constructor(private var handle: CPointer<sat_en
                 val status = sat_prepare(engine)
                 check(status == 0) { "libsat: sat_prepare failed ($status)" }
                 return SatEngine(engine)
-            } catch (e: Throwable) {
+            } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+                // Destroys the engine, then rethrows
                 sat_destroy(engine)
                 throw e
             } finally {

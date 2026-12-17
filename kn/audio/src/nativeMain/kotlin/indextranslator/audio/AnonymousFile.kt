@@ -96,7 +96,8 @@ class AnonymousFile private constructor(val fd: Int) : AutoCloseable {
                         at += n
                     }
                 }
-            } catch (e: Throwable) {
+            } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+                // Closes the descriptor, then rethrows
                 close(fd)
                 throw e
             }

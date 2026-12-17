@@ -66,7 +66,8 @@ data class Config(
             "MAX_QUEUE" to "requests allowed to wait (default 8)",
             "GPU_LAYERS" to "`all` (default), a layer count, or 0 to run on the processor",
             "LLAMA_THREADS" to "CPU threads for decoding (default the performance cores, at most 8)",
-            "MTP" to "0 turns multi-token prediction off (default on where all layers are on a GPU with 16 GiB or more)",
+            "MTP" to
+                "0 turns multi-token prediction off (default on where all layers are on a GPU with 16 GiB or more)",
             "SPEECH" to "0 turns reading aloud off (default on)",
             "SPEECH_MODEL_DIR" to "directory with the speech model (default MODELS_DIR/IndexTTS2.5-GGUF)",
             "SEPARATION_MODEL_DIR" to "directory with the voice separation model (default MODELS_DIR/Mel-Band-RoFormer-GGUF)",

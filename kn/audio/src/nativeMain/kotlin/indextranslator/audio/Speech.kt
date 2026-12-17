@@ -60,10 +60,10 @@ const val SEPARATION_MODEL_ID = "mel-band-roformer"
 const val TRANSCRIBE_MODEL_ID = "moss-transcribe-diarize"
 
 /** The speech engine failed; the server reports it as `502 speech_error`. */
-open class SpeechException(message: String) : Exception(message)
+open class SpeechException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /** Separating the voice from an uploaded sample failed in the engine; the sample itself may be fine. */
-class SeparationException(message: String) : SpeechException(message)
+class SeparationException(message: String, cause: Throwable? = null) : SpeechException(message, cause)
 
 /** `x` with `digits` decimals, as JavaScript's toFixed writes it. */
 internal fun fixed(x: Double, digits: Int): String {

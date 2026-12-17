@@ -168,7 +168,10 @@ private fun open(options: ModelOptions, task: String, mode: String, sessionOptio
         config.weight_id = null
         config.model_spec_override = null
         val modelOut = alloc<CPointerVar<audiocpp_model>>()
-        check(audiocpp_model_load(registry, options.modelPath, config.ptr, null, modelOut.ptr), "audiocpp_model_load")
+        check(
+            audiocpp_model_load(registry, options.modelPath, config.ptr, null, modelOut.ptr),
+            "audiocpp_model_load",
+        )
         model = modelOut.value ?: throw AudioCppException("audiocpp_model_load returned no model")
 
         val backend = alloc<audiocpp_backend_config>()
@@ -189,7 +192,8 @@ private fun open(options: ModelOptions, task: String, mode: String, sessionOptio
         }
         session = sessionOut.value ?: throw AudioCppException("audiocpp_session_create returned no session")
         Handles(registry, model, session)
-    } catch (e: Throwable) {
+    } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+        // Frees what was created, then rethrows
         session?.let { audiocpp_session_free(it) }
         model?.let { audiocpp_model_free(it) }
         audiocpp_registry_free(registry)

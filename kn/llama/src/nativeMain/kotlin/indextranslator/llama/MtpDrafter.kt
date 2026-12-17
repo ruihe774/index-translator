@@ -215,7 +215,8 @@ internal class MtpDrafter private constructor(
                 llama_set_embeddings_nextn(target, true, false)
                 llama_set_embeddings_nextn(draft, true, true)
                 return MtpDrafter(target, targetBatch, draft, batch, greedy, llama_model_n_embd_out(model), maxDraft)
-            } catch (e: Throwable) {
+            } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+                // Frees what was created; only an EngineException means no drafting, the rest is rethrown
                 batch?.let(::llama_batch_ext_free)
                 greedy?.let(::llama_sampler_free)
                 llama_free(draft)

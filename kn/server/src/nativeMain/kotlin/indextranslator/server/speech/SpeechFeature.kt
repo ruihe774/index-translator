@@ -122,7 +122,8 @@ class SpeechFeature(private val config: Config, private val line: Line, scope: C
         if (acceptWeight(call.request.headers["Accept"], OPUS_TYPE) > 0) {
             val stream = try {
                 if (pcm.samples.isNotEmpty()) withContext(Dispatchers.Default) { OpusStream(pcm) } else null
-            } catch (e: Exception) {
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                // Encoding is an optimization: any failure sends WAV
                 log("speech", "the utterance could not be encoded as $OPUS_TYPE, sending WAV: ${e.message}")
                 null
             }
@@ -173,7 +174,7 @@ class SpeechFeature(private val config: Config, private val line: Line, scope: C
             val wav = if (type == OPUS_TYPE) withContext(Dispatchers.Default) { opusSampleToWav(body) } else body
             service.addVoice(name, wav)
         } catch (e: UnusableAudio) {
-            throw invalid(e.message ?: "the sample cannot be used", "body")
+            throw invalid(e.message ?: "the sample cannot be used", "body", e)
         }
         call.respond(HttpStatusCode.Created, voice)
     }

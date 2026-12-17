@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** A recording that cannot be used; the message says what is wrong with it and is shown to the client. */
-class UnusableAudio(message: String) : Exception(message)
+class UnusableAudio(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /** Interleaved float samples in -1 to 1. */
 class Pcm(val samples: FloatArray, val sampleRate: Int, val channels: Int) {

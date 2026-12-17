@@ -234,8 +234,9 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
             onThread { separate(options(path, ModelFamily.Separation), sample) }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            throw SeparationException("separating the voice failed: ${e.message}")
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            // Whatever the engine throws is a separation failure
+            throw SeparationException("separating the voice failed: ${e.message}", e)
         }
         log("speech", "voice separated (${started.elapsedNow().inWholeMilliseconds} ms)")
         vocals
@@ -302,7 +303,7 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
             try {
                 worker.guarded(block)
             } catch (e: SpeechException) {
-                throw SpeechException("the transcription failed: ${e.message}")
+                throw SpeechException("the transcription failed: ${e.message}", e)
             }
         }
 
@@ -387,7 +388,8 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
         thread.close {
             try {
                 worker.unload()
-            } catch (e: Exception) {
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                // Freeing the model must not stop the shutdown
                 log("speech", "the speech model could not be freed: ${e.message}")
             }
         }
@@ -403,8 +405,9 @@ private fun <T> SpeechWorker.guarded(block: SpeechWorker.() -> T): T = try {
     throw e
 } catch (e: SpeechException) {
     throw e
-} catch (e: Exception) {
-    throw SpeechException(e.message ?: e.toString())
+} catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+    // Whatever the engine throws is a speech failure
+    throw SpeechException(e.message ?: e.toString(), e)
 }
 
 /**

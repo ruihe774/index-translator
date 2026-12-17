@@ -95,7 +95,8 @@ class LlamaEngine : TextEngine {
                     throw e
                 } catch (e: EngineException) {
                     throw e
-                } catch (e: Throwable) {
+                } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+                    // Whatever the engine throws is a generation failure
                     throw EngineException("generation failed: ${e.message}", e)
                 }
             }

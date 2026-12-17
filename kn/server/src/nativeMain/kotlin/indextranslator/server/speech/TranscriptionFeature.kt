@@ -91,7 +91,7 @@ class TranscriptionFeature(
         val duration = try {
             withContext(Dispatchers.Default) { validateRecording(recording, type) }
         } catch (e: UnusableAudio) {
-            throw invalid(e.message ?: "the recording cannot be used", "body")
+            throw invalid(e.message ?: "the recording cannot be used", "body", e)
         }
         // A waiting transcription holds only a descriptor: a full line of uploads in memory would be gigabytes.
         val file = withContext(Dispatchers.IO) { AnonymousFile.create(recording) }

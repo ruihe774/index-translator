@@ -85,7 +85,8 @@ class OpusFrameEncoder(
                 requireOk("OPUS_GET_LOOKAHEAD", opus_encoder_ctl(live(), OPUS_GET_LOOKAHEAD_REQUEST, out.ptr))
                 out.value
             }
-        } catch (e: Throwable) {
+        } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+            // Frees the encoder, then rethrows
             close()
             throw e
         }

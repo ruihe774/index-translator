@@ -233,7 +233,8 @@ class LlamaModel private constructor(
                     mtp = mtp,
                     batch = batch,
                 )
-            } catch (e: Throwable) {
+            } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+                // Frees what was created, then rethrows
                 mtp?.close()
                 batch?.close()
                 ctx?.let(::llama_free)

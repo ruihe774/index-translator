@@ -119,7 +119,8 @@ private suspend fun <T> LazyModel.request(model: SegmentModel, block: suspend ()
         throw e
     } catch (e: SegmentException) {
         throw e
-    } catch (e: Exception) {
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+        // Whatever the engine throws is a segmentation failure
         throw SegmentException("the ${model.label} model failed: ${e.message}", e)
     }
 }

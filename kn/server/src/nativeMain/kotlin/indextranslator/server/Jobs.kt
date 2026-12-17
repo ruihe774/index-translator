@@ -141,7 +141,8 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
                 ran.value = true
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Throwable) {
+            } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+                // A job's failure ends it with an error event, whatever it threw
                 // Cancelled meanwhile: the failure is the work being stopped (an engine told to abort), not an error
                 ensureActive()
                 val error = e.toApiError()
@@ -276,7 +277,8 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
         endpoint("$base/events") {
             get {
                 val job = find(call)
-                val last = (call.request.headers["last-event-id"] ?: call.request.queryParameters["after"])?.toIntOrNull()
+                val last = (call.request.headers["last-event-id"] ?: call.request.queryParameters["after"])
+                    ?.toIntOrNull()
                 read(call, job, after = last?.takeIf { it > 0 } ?: 0)
             }
         }

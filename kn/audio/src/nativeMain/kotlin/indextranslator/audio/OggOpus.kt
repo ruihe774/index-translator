@@ -214,6 +214,8 @@ private fun parseHead(packet: ByteArray): OpusHead {
  * multiplexing), with nothing before its first page or after its last, starting at granule 0 (no trim at the start).
  * Packets may span pages. Throws [UnusableAudio] saying what is wrong with the file.
  */
+// One pass over the pages, which checks each of its rules where it reads the field: splitting it would hide the order
+@Suppress("CyclomaticComplexMethod")
 fun demuxOggOpus(bytes: ByteArray): OggOpus {
     fun cutOff() = UnusableAudio("the Ogg file is cut off")
     val all = ArrayList<ByteArray>()

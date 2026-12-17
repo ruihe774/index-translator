@@ -41,7 +41,7 @@ fun readOggOpus(bytes: ByteArray): Pcm {
             val count = try {
                 decoder.decode(packet)
             } catch (e: OpusException) {
-                throw UnusableAudio("the Opus audio is damaged (${e.message})")
+                throw UnusableAudio("the Opus audio is damaged (${e.message})", e)
             }
             var from = 0
             if (skip > 0) {

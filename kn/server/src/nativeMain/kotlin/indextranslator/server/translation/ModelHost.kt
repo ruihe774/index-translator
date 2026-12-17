@@ -82,7 +82,8 @@ internal class ModelHost(
         } catch (e: CancellationException) {
             state = State.Stopped
             throw e
-        } catch (e: Throwable) {
+        } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+            // A failed load is recorded and reported, whatever it threw
             val failure = e as? EngineException ?: EngineException(e.message ?: e.toString(), e)
             state = State.Failed(failure.message.orEmpty())
             log("engine", "could not load ${model.id}: ${failure.message}")

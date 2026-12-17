@@ -19,7 +19,8 @@ fun buildDocumentPrompt(direction: String, text: String): String {
     return (template.substring(0, match.range.first) + text.jsTrim() + template.substring(match.range.last + 1)).jsTrim()
 }
 
-class PromptLanguage(val code: String, val name: String, /** Name used inside the prompt. */ val zh: String)
+/** A language the prompts name; `zh` is its name as the prompt writes it. */
+class PromptLanguage(val code: String, val name: String, val zh: String)
 
 val LANGUAGES: List<PromptLanguage> = listOf(
     PromptLanguage("en", "English", "英语"),

@@ -54,7 +54,7 @@ internal class WordPieceTokenizer(vocabulary: String) {
     private val sep: Int
     private val unk: Int
 
-    /** `vocabulary` is `vocab.txt`: one token per line, its id the line's number from 0. */
+    // `vocabulary` is `vocab.txt`: one token per line, its id the line's number from 0.
     init {
         vocabulary.split('\n').forEachIndexed { id, token ->
             val t = token.removeSuffix("\r")

@@ -120,7 +120,8 @@ class LazyModel(
         } catch (e: CancellationException) {
             synchronized(lock) { current = State.Stopped }
             throw e
-        } catch (e: Exception) {
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            // A failed load is recorded and reported, whatever it threw
             val message = "the $label could not be loaded: ${e.message}"
             synchronized(lock) { current = State.Failed(message) }
             log(tag, message)
@@ -175,7 +176,8 @@ class LazyModel(
                     try {
                         unload()
                         log(tag, "$label unloaded after being idle")
-                    } catch (e: Exception) {
+                    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                        // A failed unload is recorded, whatever it threw
                         val message = "the $label could not be unloaded: ${e.message}"
                         synchronized(lock) { current = State.Failed(message) }
                         log(tag, message)

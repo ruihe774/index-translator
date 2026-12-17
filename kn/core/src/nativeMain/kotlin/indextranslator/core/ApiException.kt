@@ -17,8 +17,8 @@ open class ApiException(
 ) : Exception(message, cause)
 
 /** A `400 invalid_request` naming the offending field (or `body`). */
-fun invalid(message: String, field: String? = null): ApiException =
-    ApiException(400, ErrorCode.InvalidRequest, message, field?.let { ErrorDetails(field = it) })
+fun invalid(message: String, field: String? = null, cause: Throwable? = null): ApiException =
+    ApiException(400, ErrorCode.InvalidRequest, message, field?.let { ErrorDetails(field = it) }, cause = cause)
 
 /** A feature that cannot serve now (503). */
 fun unavailable(code: ErrorCode, message: String, headers: Map<String, String> = emptyMap()): ApiException =
