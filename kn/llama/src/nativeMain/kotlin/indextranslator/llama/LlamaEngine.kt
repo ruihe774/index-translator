@@ -1,26 +1,21 @@
 // The engine: one model at a time on a thread of its own, with token counting and streamed generation. Every libllama
-// call blocks its thread, so the model lives on a single-thread dispatcher; a generation gives the thread back after
-// each decode, which is when a token count is answered and a cancellation is seen.
+// call blocks its thread, so the model lives on an [EngineThread]; a generation gives the thread back after each decode,
+// which is when a token count is answered and a cancellation is seen.
 
 package indextranslator.llama
 
 import indextranslator.api.FinishReason
 import indextranslator.api.GpuMemory
 import indextranslator.api.Usage
+import indextranslator.core.EngineThread
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToLong
 import kotlin.time.DurationUnit
 import kotlin.time.TimeSource
-import kotlinx.coroutines.CloseableCoroutineDispatcher
-import kotlinx.coroutines.DelicateCoroutinesApi
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.newSingleThreadContext
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
 /** How long a generation took, as the engine measured it. */
@@ -31,9 +26,9 @@ sealed interface GenerationEvent {
     data class Done(val finishReason: FinishReason, val usage: Usage, val timings: EngineTimings) : GenerationEvent
 }
 
-@OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
 class LlamaEngine {
-    private val thread: CloseableCoroutineDispatcher = newSingleThreadContext("llama")
+    /** Started by the first call; [shutdown] ends it, after which every call fails with an [EngineException]. */
+    private val thread = EngineThread("llama") { EngineException("the engine has been shut down") }
 
     /** The loaded model; only touched on [thread]. */
     private var model: LlamaModel? = null
@@ -41,37 +36,25 @@ class LlamaEngine {
     /** Loads, unloads and generations run one after another, in arrival order; token counts and memory readings do not wait. */
     private val exclusive = Mutex()
 
-    /** Set by [shutdown] at its start: a running generation stops at its next decode. */
-    @kotlin.concurrent.Volatile
-    private var closing = false
-
-    /** Set once the model is freed, before the thread ends: every call after it fails cleanly. */
-    @kotlin.concurrent.Volatile
-    private var stopped = false
-
-    private fun ensureRunning() {
-        if (stopped) throw EngineException("the engine has been shut down")
+    private fun freeModel() {
+        model?.close()
+        model = null
     }
 
     /** Frees the loaded model, if any, and loads another. A failure leaves none loaded. */
     suspend fun load(options: ModelOptions) {
         exclusive.withLock {
-            ensureRunning()
-            withContext(thread) {
-                model?.close()
-                model = null
+            thread.run {
+                freeModel()
                 model = LlamaModel.load(options, Devices.gpuMemory()?.totalBytes ?: 0)
             }
         }
     }
 
+    /** Frees the loaded model, if any; after [shutdown] there is none. */
     suspend fun unload() {
         exclusive.withLock {
-            if (stopped) return // nothing is loaded any more
-            withContext(thread) {
-                model?.close()
-                model = null
-            }
+            if (thread.started && !thread.isClosed) thread.run { freeModel() }
         }
     }
 
@@ -79,10 +62,7 @@ class LlamaEngine {
      * Tokens a user message with this content occupies in the context, chat template included. Answered between the
      * decodes of a running generation, not after it.
      */
-    suspend fun countTokens(content: String): Int {
-        ensureRunning()
-        return withContext(thread) { countOnThread(content) }
-    }
+    suspend fun countTokens(content: String): Int = thread.run { countOnThread(content) }
 
     private fun countOnThread(content: String): Int {
         val loaded = model ?: throw EngineException("the model is not loaded")
@@ -93,36 +73,40 @@ class LlamaEngine {
         }
     }
 
-    /** Free and total GPU memory, or null without a GPU. Answered on the engine thread, between decodes. */
-    suspend fun gpuMemory(): GpuMemory? {
-        if (stopped) return null
-        return withContext(thread) { Devices.gpuMemory() }
+    /** Free and total GPU memory, or null without a GPU or once shut down. Answered on the engine thread, between decodes. */
+    suspend fun gpuMemory(): GpuMemory? = try {
+        thread.run { Devices.gpuMemory() }
+    } catch (_: EngineException) {
+        null
     }
 
     /**
      * Answers one user message, greedily, with at most `maxTokens` tokens (0: as many as the context holds): deltas as
-     * they are decoded, then `Done`. Cancelling the collector stops it at the next decode.
+     * they are decoded, then `Done`. Cancelling the collector stops it at the next decode; [shutdown] fails it with an
+     * [EngineException].
      */
-    fun generate(content: String, maxTokens: Int): Flow<GenerationEvent> = flow {
+    fun generate(content: String, maxTokens: Int): Flow<GenerationEvent> = channelFlow {
         exclusive.withLock {
-            ensureRunning()
-            val loaded = model ?: throw EngineException("generation failed: the model is not loaded")
-            try {
-                generateWith(loaded, content, maxTokens)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: EngineException) {
-                throw e
-            } catch (e: Throwable) {
-                throw EngineException("generation failed: ${e.message}", e)
+            thread.run {
+                val loaded = model ?: throw EngineException("generation failed: the model is not loaded")
+                try {
+                    generateWith(loaded, content, maxTokens) { send(it) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: EngineException) {
+                    throw e
+                } catch (e: Throwable) {
+                    throw EngineException("generation failed: ${e.message}", e)
+                }
             }
         }
-    }.flowOn(thread)
+    }
 
-    private suspend fun kotlinx.coroutines.flow.FlowCollector<GenerationEvent>.generateWith(
+    private suspend fun generateWith(
         m: LlamaModel,
         content: String,
         maxTokens: Int,
+        emit: suspend (GenerationEvent) -> Unit,
     ) {
         val tokens = m.tokenize(content)
         val promptTokens = tokens.size
@@ -134,7 +118,6 @@ class LlamaEngine {
         val promptStart = TimeSource.Monotonic.markNow()
         var i = 0
         while (i < tokens.size) {
-            stopIfClosing()
             m.decode(tokens, i, minOf(m.promptStep, tokens.size - i))
             i += m.promptStep
             yield()
@@ -150,7 +133,6 @@ class LlamaEngine {
         var chosen = intArrayOf(m.sample())
         var sent = 0
         while (true) {
-            stopIfClosing()
             val token = chosen[sent++]
             produced++
             if (m.isEnd(token)) {
@@ -182,24 +164,10 @@ class LlamaEngine {
         )
     }
 
-    private fun stopIfClosing() {
-        if (closing) throw CancellationException("the engine is stopping")
-    }
-
     /**
-     * Stops a running generation, waits for it, frees the model and ends the engine thread. Afterwards `load` and
-     * `countTokens` fail with an [EngineException]; `unload` does nothing. Calling it again is harmless.
+     * Stops a running generation, waits for it (or for a load, which cannot be stopped), frees the model and ends the
+     * engine thread. Afterwards `load`, `countTokens` and `generate` fail with an [EngineException]; `unload` does
+     * nothing. Calling it again is harmless.
      */
-    suspend fun shutdown() {
-        closing = true
-        exclusive.withLock {
-            if (stopped) return
-            withContext(thread) {
-                model?.close()
-                model = null
-            }
-            stopped = true
-        }
-        thread.close()
-    }
+    suspend fun shutdown() = thread.close { freeModel() }
 }

@@ -12,7 +12,6 @@ import indextranslator.api.QueuedEvent
 import indextranslator.core.ApiException
 import indextranslator.core.Ticket
 import indextranslator.core.notFound
-import indextranslator.core.toApiException
 import indextranslator.core.unavailable
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -34,6 +33,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
+import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
@@ -127,15 +127,18 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
     ) {
         val job = Entry(Uuid.random().toString(), resumable)
         val ticket = enter { position -> job.emit("queued", ApiJson.encodeToJsonElement(QueuedEvent(position))) }
+        // Set when `run` returned: a cancel that came too late to stop it does not make a finished job a cancelled one
+        val ran = atomic(false)
         job.work = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 run(ticket, job::emit)
+                ran.value = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 // Cancelled meanwhile: the failure is the work being stopped (an engine told to abort), not an error
                 ensureActive()
-                val error = e.toApiException()
+                val error = e.toApiError()
                 job.emit("error", ApiJson.encodeToJsonElement(ErrorEvent(error.code, error.message ?: "", error.details)))
             }
         }
@@ -144,7 +147,7 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
             ticket.leave()
             onEnd()
             // A reader of a resumable job (now or later) learns why the stream stops; for any other nobody is left.
-            if (cause is CancellationException && resumable) {
+            if (cause is CancellationException && resumable && !ran.value) {
                 job.emit("error", ApiJson.encodeToJsonElement(ErrorEvent(ErrorCode.Cancelled, "the ${kind.noun} was cancelled")))
             }
             finish(job)
@@ -254,12 +257,13 @@ class Jobs(private val kind: JobKind, private val scope: CoroutineScope) {
         endpoint(base) {
             delete {
                 val job = find(call)
-                synchronized(lock) {
-                    if (kind.deleteForgets) {
-                        // A running job is forgotten when it has ended, so its reader still gets `cancelled`
-                        if (job.finished) jobs.remove(job.id)
+                if (kind.deleteForgets) {
+                    // A running job is forgotten when it has ended, so its reader still gets `cancelled`
+                    val finished = synchronized(lock) {
                         job.forget = true
+                        job.finished
                     }
+                    if (finished) drop(job)
                 }
                 job.work.cancel()
                 call.respond(HttpStatusCode.NoContent)

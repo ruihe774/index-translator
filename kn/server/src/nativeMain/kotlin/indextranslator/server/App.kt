@@ -17,7 +17,6 @@ import indextranslator.core.invalid
 import indextranslator.core.notFound
 import indextranslator.core.originAllowed
 import indextranslator.core.sameOrigin
-import indextranslator.core.toApiException
 import indextranslator.core.unavailable
 import indextranslator.server.segment.SegmentFeature
 import indextranslator.server.speech.SpeechFeature
@@ -152,7 +151,7 @@ fun methodNotAllowed(allow: String) =
 suspend fun ApplicationCall.respondError(cause: Throwable) {
     if (cause is Cancelled) return
     if (cause is CancellationException) throw cause
-    val error = cause.toApiException()
+    val error = cause.toApiError()
     error.headers.forEach { (name, value) -> response.header(name, value) }
     respond(HttpStatusCode.fromValue(error.status), ErrorResponse(ErrorBody(error.code, error.message ?: "", error.details)))
 }

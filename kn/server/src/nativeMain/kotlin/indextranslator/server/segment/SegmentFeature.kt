@@ -20,7 +20,7 @@ import indextranslator.segment.MAX_ALIGN_CHARS
 import indextranslator.segment.MAX_ALIGN_SENTENCES
 import indextranslator.segment.MAX_SEGMENT_CHARS
 import indextranslator.segment.MAX_SEGMENT_TEXTS
-import indextranslator.segment.ModelSlot
+import indextranslator.core.LazyModel
 import indextranslator.segment.Segmenter
 import indextranslator.segment.missingSegmentModels
 import indextranslator.server.receiveJsonObject
@@ -34,7 +34,7 @@ import kotlinx.serialization.json.JsonPrimitive
 class SegmentFeature(private val config: Config, private val line: Line, scope: CoroutineScope) {
     private val segmenter = Segmenter(config, scope)
 
-    private fun health(slot: ModelSlot, maxChars: Int) = SegmentHealth(slot.state, slot.error, maxChars)
+    private fun health(slot: LazyModel, maxChars: Int) = SegmentHealth(slot.state, slot.error, maxChars)
 
     fun segmentHealth(): SegmentHealth = health(segmenter.sentences, MAX_SEGMENT_CHARS)
 

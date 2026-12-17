@@ -3,25 +3,15 @@
 // requests. Every call is handled to its end before the next one. A request runs in batches, and between two batches
 // this thread looks at whether the client has gone (the calling coroutine's cancellation).
 
-@file:OptIn(ExperimentalCoroutinesApi::class)
-
 package indextranslator.segment
 
 import indextranslator.api.AlignUnit
 import indextranslator.api.AlignedPair
 import indextranslator.api.SegmentedText
 import indextranslator.core.Config
-import kotlin.concurrent.Volatile
-import kotlinx.atomicfu.locks.SynchronizedObject
-import kotlinx.atomicfu.locks.synchronized
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.DelicateCoroutinesApi
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.CloseableCoroutineDispatcher
+import indextranslator.core.EngineThread
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.newSingleThreadContext
-import kotlinx.coroutines.withContext
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -40,35 +30,17 @@ private fun readText(path: Path): String = SystemFileSystem.source(path).buffere
 private fun readBytes(path: Path): ByteArray = SystemFileSystem.source(path).buffered().use { it.readByteArray() }
 
 internal class SegmentWorker {
-    private var thread: CloseableCoroutineDispatcher? = null
-    private val threadLock = SynchronizedObject()
-
-    @Volatile
-    var started = false
-        private set
+    /** Started by the first request; once closed, every call fails with a [SegmentException]. */
+    private val thread = EngineThread("segment") { SegmentException("the segmentation thread has stopped") }
 
     // Touched on the thread only
     private var sat: LoadedSat? = null
     private var labse: LoadedLabse? = null
 
-    /** The thread, started by the first request. */
-    @OptIn(DelicateCoroutinesApi::class)
-    private fun dispatcher(): CoroutineDispatcher = synchronized(threadLock) {
-        thread ?: newSingleThreadContext("segment").also {
-            thread = it
-            started = true
-        }
-    }
+    /** Stops a running request, frees both models and ends the thread. */
+    suspend fun close() = thread.close { SegmentModel.entries.forEach(::unloadNow) }
 
-    fun close() {
-        synchronized(threadLock) {
-            thread?.close()
-            thread = null
-            started = false
-        }
-    }
-
-    suspend fun load(model: SegmentModel, config: Config, threads: Int) = withContext(dispatcher()) {
+    suspend fun load(model: SegmentModel, config: Config, threads: Int) = thread.run {
         unloadNow(model)
         val dir = model.dir(config)
         when (model) {
@@ -85,7 +57,7 @@ internal class SegmentWorker {
         }
     }
 
-    suspend fun unload(model: SegmentModel) = withContext(dispatcher()) { unloadNow(model) }
+    suspend fun unload(model: SegmentModel) = thread.run { unloadNow(model) }
 
     private fun unloadNow(model: SegmentModel) {
         when (model) {
@@ -100,14 +72,14 @@ internal class SegmentWorker {
         }
     }
 
-    suspend fun segment(texts: List<String>, minProbability: Double): List<SegmentedText> = withContext(dispatcher()) {
+    suspend fun segment(texts: List<String>, minProbability: Double): List<SegmentedText> = thread.run {
         val loaded = checkNotNull(sat) { "the segmentation model is not loaded" }
         val context = currentCoroutineContext()
         findBoundaries(loaded.tokenizer, texts, loaded.engine, minProbability) { context.ensureActive() }
     }
 
     suspend fun align(unit: AlignUnit, source: List<String>, target: List<String>): List<AlignedPair> =
-        withContext(dispatcher()) {
+        thread.run {
             val loaded = checkNotNull(labse) { "the alignment model is not loaded" }
             val context = currentCoroutineContext()
             // A paragraph is read by its opening and weighed by its whole length.

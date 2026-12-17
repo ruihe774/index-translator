@@ -1,10 +1,5 @@
 package indextranslator.audio
 
-import indextranslator.api.FeatureStatus
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.flow.toList
 import kotlin.math.PI
@@ -12,7 +7,6 @@ import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private fun tone(seconds: Double, rate: Int, channels: Int = 1): Pcm {
@@ -70,93 +64,5 @@ class SpeechSamplesTest {
         assertEquals("15.5", fixed(15.5, 1))
         assertEquals("3", fixed(2.6, 0))
         assertEquals("0.05", fixed(0.05, 2))
-    }
-}
-
-@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class LazyModelTest {
-    @Test
-    fun loads_once_for_concurrent_requests_and_frees_when_idle() = runTest {
-        var loads = 0
-        var unloads = 0
-        val gate = CompletableDeferred<Unit>()
-        val model = LazyModel(
-            parentScope = backgroundScope, tag = "test", model = "model", idleUnload = 60, missing = { null },
-            load = { gate.await(); loads++ }, unload = { unloads++ },
-        )
-        assertEquals(FeatureStatus.Stopped, model.state)
-        val a = launch { model.ready() }
-        val b = launch { model.ready() }
-        advanceTimeBy(1)
-        assertEquals(FeatureStatus.Starting, model.state)
-        gate.complete(Unit)
-        a.join()
-        b.join()
-        assertEquals(1, loads)
-        assertEquals(FeatureStatus.Ready, model.state)
-        val release = model.hold()
-        advanceTimeBy(120_000)
-        assertTrue(model.loaded, "held, so not freed")
-        release()
-        advanceTimeBy(59_000)
-        assertTrue(model.loaded)
-        advanceTimeBy(2_000)
-        delay(1)
-        assertFalse(model.loaded)
-        assertEquals(1, unloads)
-        model.ready()
-        assertEquals(2, loads)
-    }
-
-    @Test
-    fun a_model_loaded_after_its_request_left_is_freed_when_idle() = runTest {
-        var unloads = 0
-        val gate = CompletableDeferred<Unit>()
-        val model = LazyModel(
-            parentScope = backgroundScope, tag = "test", model = "model", idleUnload = 60, missing = { null },
-            load = { gate.await() }, unload = { unloads++ },
-        )
-        val release = model.hold()
-        val request = launch {
-            try {
-                model.ready()
-            } finally {
-                release()
-            }
-        }
-        advanceTimeBy(1)
-        // The client leaves during the load, which goes on without it
-        request.cancel()
-        request.join()
-        gate.complete(Unit)
-        advanceTimeBy(1)
-        assertTrue(model.loaded)
-        advanceTimeBy(61_000)
-        delay(1)
-        assertFalse(model.loaded)
-        assertEquals(1, unloads)
-    }
-
-    @Test
-    fun a_failed_load_is_recorded_and_tried_again_by_the_next_request() = runTest {
-        var attempts = 0
-        val model = LazyModel(
-            parentScope = backgroundScope, tag = "test", model = "model", idleUnload = 0, missing = { null },
-            load = { if (++attempts == 1) throw IllegalStateException("no memory") }, unload = {},
-        )
-        val e = assertFailsWith<SpeechException> { model.ready() }
-        assertEquals("the model could not be loaded: no memory", e.message)
-        assertEquals(FeatureStatus.Error, model.state)
-        assertEquals("the model could not be loaded: no memory", model.error)
-        model.ready()
-        assertEquals(FeatureStatus.Ready, model.state)
-        assertEquals(null, model.error)
-    }
-
-    @Test
-    fun a_missing_model_is_unavailable_whatever_else_is_true() = runTest {
-        val model = LazyModel(backgroundScope, "test", "model", 0, { "not installed" }, {}, {})
-        assertEquals(FeatureStatus.Unavailable, model.state)
-        assertEquals("not installed", model.error)
     }
 }

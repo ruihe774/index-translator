@@ -2,8 +2,6 @@
 
 package indextranslator.audio
 
-import indextranslator.api.ErrorCode
-import indextranslator.core.ApiException
 import indextranslator.core.Config
 import indextranslator.core.list
 import kotlinx.io.files.Path
@@ -58,8 +56,8 @@ const val SPEECH_MODEL_ID = "index-tts-2.5"
 const val SEPARATION_MODEL_ID = "mel-band-roformer"
 const val TRANSCRIBE_MODEL_ID = "moss-transcribe-diarize"
 
-/** The speech engine failed: `502 speech_error`. */
-open class SpeechException(message: String) : ApiException(502, ErrorCode.SpeechError, message)
+/** The speech engine failed; the server reports it as `502 speech_error`. */
+open class SpeechException(message: String) : Exception(message)
 
 /** Separating the voice from an uploaded sample failed in the engine; the sample itself may be fine. */
 class SeparationException(message: String) : SpeechException(message)

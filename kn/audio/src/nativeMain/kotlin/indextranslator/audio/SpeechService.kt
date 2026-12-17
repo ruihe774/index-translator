@@ -17,6 +17,8 @@ import indextranslator.api.FeatureStatus
 import indextranslator.api.Voice
 import indextranslator.core.Cancelled
 import indextranslator.core.Config
+import indextranslator.core.EngineThread
+import indextranslator.core.LazyModel
 import indextranslator.core.SpeechBackend
 import indextranslator.core.exists
 import indextranslator.core.list
@@ -27,10 +29,8 @@ import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
@@ -38,12 +38,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.withContext
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.readString
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlin.uuid.Uuid
 
@@ -76,19 +76,14 @@ private class Upload(val name: String, val file: AnonymousFile) {
     var deleted = false
 }
 
-/** The thread that owns libaudiocpp, started by the first request. */
-@OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
-private class SpeechThread : AutoCloseable {
-    val dispatcher = newSingleThreadContext("speech")
-    val worker = SpeechWorker()
-
-    override fun close() = dispatcher.close()
-}
-
 class SpeechService(private val config: Config, private val scope: CoroutineScope) {
     private val lock = SynchronizedObject()
-    private val threadHolder = lazy { SpeechThread() }
-    private val thread: SpeechThread get() = threadHolder.value
+
+    /** The thread that owns libaudiocpp, started by the first request. */
+    private val thread = EngineThread("speech") { SpeechException("the speech engine has stopped") }
+
+    /** Touched on [thread] only. */
+    private val worker = SpeechWorker()
 
     /**
      * Set while a sample is being separated or a recording transcribed, which needs the GPU to itself; completes when
@@ -105,9 +100,10 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
     private val model = LazyModel(
         parentScope = scope,
         tag = "speech",
-        model = "speech model",
-        idleUnload = config.speechIdleUnload,
+        label = "speech model",
+        idleUnload = config.speechIdleUnload.seconds,
         missing = ::missing,
+        failure = { message, _ -> SpeechException(message) },
         load = { onThread { load(options(config.speechModelDir, ModelFamily.IndexTts)) } },
         unload = { onThread { unload() } },
     )
@@ -121,10 +117,7 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
         ModelOptions(path.toString(), family, backend, THREADS)
 
     /** Runs `block` on the speech thread. What it throws that is not a cancellation is a [SpeechException]. */
-    private suspend fun <T> onThread(block: SpeechWorker.() -> T): T {
-        val speech = thread
-        return withContext(speech.dispatcher) { speech.worker.guarded(block) }
-    }
+    private suspend fun <T> onThread(block: SpeechWorker.() -> T): T = thread.run { worker.guarded(block) }
 
     /** Why speech cannot run at all, checked each time so an install does not need a restart. */
     private fun missing(): String? = when {
@@ -300,25 +293,14 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
      * Runs `block` on the speech thread, not as a child of the caller: it must run to the engine's confirmation even
      * when the caller is cancelled, which raises `flag` and waits for `block` to end before it rethrows.
      */
-    private suspend fun <T> runToConfirmation(flag: AbortFlag, block: SpeechWorker.() -> T): T {
-        val speech = thread
-        val run = scope.async(speech.dispatcher) {
+    private suspend fun <T> runToConfirmation(flag: AbortFlag, block: SpeechWorker.() -> T): T =
+        thread.run(onCancel = flag::raise) {
             try {
-                speech.worker.guarded(block)
-            } catch (e: CancellationException) {
-                throw e
+                worker.guarded(block)
             } catch (e: SpeechException) {
                 throw SpeechException("the transcription failed: ${e.message}")
             }
         }
-        try {
-            return run.await()
-        } catch (e: CancellationException) {
-            flag.raise()
-            withContext(NonCancellable) { run.join() }
-            throw e
-        }
-    }
 
     /**
      * One utterance as a WAV file. Cancelling the coroutine answers at once; the engine is told to stop and does so
@@ -402,16 +384,16 @@ class SpeechService(private val config: Config, private val scope: CoroutineScop
 
     /** Frees the model and ends the thread, after a running utterance. Uploads are closed. */
     suspend fun stop() {
-        if (threadHolder.isInitialized()) {
-            // Waits for a running utterance, then frees the model.
-            try {
-                onThread { unload() }
-            } catch (_: SpeechException) {
-                // nothing more to free
-            }
-            thread.close()
-        }
         model.unloaded()
+        // A running transcription is told to stop through its abort flag and a running utterance is let finish, then
+        // the model is freed
+        thread.close {
+            try {
+                worker.unload()
+            } catch (e: Exception) {
+                log("speech", "the speech model could not be freed: ${e.message}")
+            }
+        }
         val files = synchronized(lock) { uploads.values.map { it.file }.also { uploads.clear() } }
         files.forEach { it.close() }
     }

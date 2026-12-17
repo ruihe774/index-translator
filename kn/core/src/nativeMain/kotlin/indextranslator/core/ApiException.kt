@@ -1,5 +1,5 @@
 // The API's error: what a route throws, and what StatusPages or a job's `error` event turns into the Error envelope.
-// An engine module's failure is a subclass (`EngineException`, `SpeechException`, ...) with its status and code.
+// The engine modules throw their own exceptions, which the server maps (`toApiError` in the server module).
 
 package indextranslator.core
 
