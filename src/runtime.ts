@@ -1,6 +1,6 @@
 // The Bun the server is tested and packaged with. It is the `bun` devDependency in package.json and `VERSION` in
 // scripts/build_bun.ts (`test/runtime.test.ts` keeps the three equal); the dev tools may run on a newer one.
-export const RUNTIME_BUN_VERSION = "1.4.4";
+export const RUNTIME_BUN_VERSION = "1.4.5";
 
 /** A warning when the server runs on another Bun than the one it is tested with, else undefined. */
 export function runtimeWarning(version: string): string | undefined {

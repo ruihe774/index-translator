@@ -31,9 +31,9 @@ import { $ } from "bun";
 import { checkout, msvc, output, requireTools, run, windows } from "./build_tools";
 import { glibcSysroot } from "./glibc_sysroot";
 
-/** Bun 1.4.4 as it is on main at this commit; the patch is written against it. */
-const VERSION = "1.4.4";
-const COMMIT = "38afee6c84fcf48c0edb2466aa4b27d287a59c30";
+/** Bun 1.4.5 as it is on main at this commit; the patch is written against it. */
+const VERSION = "1.4.5";
+const COMMIT = "a7733435cf40429e3b35c36072769df2052b80f1";
 const REPO = "https://github.com/oven-sh/bun.git";
 const PATCH = join(import.meta.dir, "patches", "bun-minimal.patch");
 

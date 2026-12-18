@@ -15,7 +15,7 @@ concurrency:
 
 env:
   # Runs the dev tools (`bun lint`, `bun fmt`: builtin linter, type checker and formatter, which only 1.5.0 has)
-  # and the build scripts. The server and the tests run on the `bun` devDependency (1.4.4,
+  # and the build scripts. The server and the tests run on the `bun` devDependency (1.4.5,
   # `node_modules/.bin/bun`, after `bun install`): `bun run test`, not a bare `bun test`. The Bun that gets packed is
   # another one: a minimal build from a pinned commit (`bun` and `bun-windows` below, scripts/build_bun.ts).
   BUN_VERSION: 1.5.0
