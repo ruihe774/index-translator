@@ -9,7 +9,7 @@
 // type checker, linter and formatter (`bun check`, `bun lint`, `bun fmt` and `--check`; about 24 MB) and the bundled
 // sqlite3 (bun:sqlite opens the system's library instead). Everything the server uses is kept: Bun.serve, bun:ffi,
 // workers, Bun.WebView, Bun.Image, Bun.Transpiler, HTMLRewriter, WebCrypto, Intl. The development tools (`lint:ts`,
-// `bun test`) use the `bun` devDependency and the system Bun (1.5.0 or canary), not this build.
+// `bun test`) use the `bun` devDependency and the system Bun (1.5.0), not this build.
 //
 // Needs what Bun's own build needs (https://bun.com/docs/project/contributing): Bun to run the build scripts, git,
 // cmake, ninja, LLVM 23.1 (clang, lld), Rust through rustup (it installs the pinned nightly), Perl, and on x86-64
